@@ -158,7 +158,11 @@ jobs:
                 make dep_install
             - run: |
                 make ${{ inputs.build_target }}
-                make wstest JOBS=${{ inputs.test_jobs }}
+                # ThreadSanitizer maps shadow/meta/heap memory at fixed addresses and
+                # aborts on any other mapping in 'CheckAndProtect'; on runners with
+                # vm.mmap_rnd_bits=32 PIE binaries and libraries are loaded outside
+                # of the allowed regions, so disable address space randomization.
+                setarch $(uname -m) -R make wstest JOBS=${{ inputs.test_jobs }}
             - if: ${{ !cancelled() }}
               # test_results fails when tests have failed, wstest above already gates the job
               run: make test_results || true

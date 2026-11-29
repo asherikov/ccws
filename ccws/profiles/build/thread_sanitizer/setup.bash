@@ -15,6 +15,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/../${1:-"common"}/setup.bash" "${@:2}" ""
 TSAN_OPTIONS=second_deadlock_stack=1:suppressions=${BUILD_PROFILES_DIR}/thread_sanitizer/thread.supp:history_size=7:halt_on_error=1
 export TSAN_OPTIONS
 
+# ThreadSanitizer maps shadow/meta/heap memory at fixed addresses and aborts on
+# any unexpected mapping at startup, see CheckAndProtect() in
+# libsanitizer/tsan/tsan_platform_posix.cpp. PIE binaries are loaded at
+# ELF_ET_DYN_BASIC + arch_mmap_rnd() and with vm.mmap_rnd_bits >= 29 (GitHub
+# runners use 32) land above kMidAppMemEnd, hence disable address space
+# randomization when running tests.
 CCWS_TEST_WRAPPER="setarch $(uname -m) -R"
 export CCWS_TEST_WRAPPER
 

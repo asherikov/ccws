@@ -63,5 +63,5 @@
 
 # Skills
 
-- Preload the following skills: ultracave, nospaghetti
+- Preload the following skills: ultracave
 - Use codebase-memory skill for exploring and navigating the project
