@@ -140,7 +140,12 @@ jobs:
 
     thread_sanitizer:
         if: ${{ contains(fromJSON(inputs.profiles), 'thread_sanitizer') }}
-        container: asherikov/ccws:${{ inputs.distro }}
+        container:
+            image: asherikov/ccws:${{ inputs.distro }}
+            # Tests run with address space randomization disabled (setarch),
+            # which needs the personality syscall -- blocked by the default
+            # seccomp profile of the container runtime.
+            options: --security-opt seccomp=unconfined
         runs-on: ubuntu-latest
         env:
             BUILD_PROFILE: thread_sanitizer
