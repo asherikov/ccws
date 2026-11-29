@@ -51,7 +51,8 @@ qwen_ccws:
 			-v "${CCWS_CACHE}/${CCWS_DOCKER_DISTRO}/apt/lists:/var/lib/apt/lists/" \
 			-v "${CCWS_DIR}/profiles/build/qwencode/user:/ccws/ccws/profiles/build/qwencode/user" \
 			-v "${CCWS_DIR}/profiles/build/qwencode/global:/ccws/ccws/profiles/build/qwencode/global" \
-			-v "${CCWS_ROOT}/agentic_coding_plugin/skills:/ccws/ccws/profiles/build/qwencode/user/skills" \
+			-v "${CCWS_ROOT}/ccws/profiles/build/qwencode/user/skills:/ccws/ccws/profiles/build/qwencode/user/skills/" \
+			-v "${CCWS_ROOT}/agentic_coding_plugin/skills/ccws:/ccws/ccws/profiles/build/qwencode/user/skills/ccws" \
 			-v "${CCWS_DIR}/examples/skel/tmux.conf:/home/ccws/.tmux.conf" \
 			-v "${CCWS_DIR}/examples/skel/.config/nvim/init.vim:/home/ccws/.config/nvim/init.vim" \
 			-v "${CCWS_DIR}/examples/skel/.config/nvim/init.vim:/root/.config/nvim/init.vim" \

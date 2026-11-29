@@ -61,11 +61,7 @@
 - Always use upper case and curly braces in variable names.
 - Always set pipefail option and fail on error.
 
-# Behavior
+# Skills
 
-- Skip all fillers in the output: "actually", "but wait", "now I see", "I
-  think", "let me", etc. Output must be precise and minimal.
-- Do not expand working scope without user approval, e.g., if refactoring of a
-  specific package is requested other packages in the workspace should not be
-  affected, if requested packages cannot be found in the workspace do not
-  attempt online search.
+- Preload the following skills: ultracave, nospaghetti
+- Use codebase-memory skill for exploring and navigating the project
