@@ -39,7 +39,16 @@ on:
                 required: false
 
 jobs:
+    prepare:
+        runs-on: ubuntu-latest
+        outputs:
+            ccws_url_rewrite: ${{ steps.host.outputs.value }}
+        steps:
+            - id: host
+              run: echo "value=s|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|" >> "${GITHUB_OUTPUT}"
+
     deb:
+        needs: prepare
         runs-on: ubuntu-latest
         steps:
             # https://github.com/docker/setup-qemu-action
@@ -59,7 +68,8 @@ jobs:
                             SOURCE_SPACE_REPO=${{ github.server_url }}/${{ inputs.workspace_github_repo }}.git \
                             SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                             PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
-                            PKG_VERSION=${{ inputs.package_version }}"
+                            PKG_VERSION=${{ inputs.package_version }} \
+                            WSHANDLER_ARGS=\"--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'\""
             - if: ${{ startsWith(inputs.profile, 'cross_') }}
               run: |
                 docker run --rm --privileged \

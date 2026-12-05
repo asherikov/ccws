@@ -34,12 +34,6 @@ on:
                 required: false
                 default: 1
                 type: number
-            wshandler_args:
-                required: false
-                default: ''
-                type: string
-
-
 defaults:
     run:
         working-directory: /ccws
@@ -49,8 +43,18 @@ env:
     CCACHE_DISABLE: true
 
 jobs:
+    prepare:
+        runs-on: ubuntu-latest
+        outputs:
+            ccws_url_rewrite: ${{ steps.host.outputs.value }}
+        steps:
+            - id: host
+              working-directory: /
+              run: echo "value=s|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|" >> "${GITHUB_OUTPUT}"
+
     static:
         if: ${{ contains(fromJSON(inputs.profiles), 'static_checks') }}
+        needs: prepare
         container: asherikov/ccws:${{ inputs.distro }}
         runs-on: ubuntu-latest
         env:
@@ -64,11 +68,12 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="${{ inputs.wshandler_args }}"
+                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
             - run: make
 
     scan_build:
         if: ${{ contains(fromJSON(inputs.profiles), 'scan_build') }}
+        needs: prepare
         container: asherikov/ccws:${{ inputs.distro }}
         runs-on: ubuntu-latest
         env:
@@ -82,7 +87,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="${{ inputs.wshandler_args }}"
+                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
                 sudo apt update
                 make dep_install
             - run: |
@@ -90,6 +95,7 @@ jobs:
 
     reldebug:
         if: ${{ contains(fromJSON(inputs.profiles), 'reldebug') }}
+        needs: prepare
         container: asherikov/ccws:${{ inputs.distro }}
         runs-on: ubuntu-latest
         env:
@@ -103,7 +109,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="${{ inputs.wshandler_args }}"
+                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
                 sudo apt update
                 make dep_install
             - run: |
@@ -115,6 +121,7 @@ jobs:
 
     addr_undef_sanitizers:
         if: ${{ contains(fromJSON(inputs.profiles), 'addr_undef_sanitizers') }}
+        needs: prepare
         container: asherikov/ccws:${{ inputs.distro }}
         runs-on: ubuntu-latest
         env:
@@ -128,7 +135,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="${{ inputs.wshandler_args }}"
+                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
                 sudo apt update
                 make dep_install
             - run: |
@@ -140,6 +147,7 @@ jobs:
 
     thread_sanitizer:
         if: ${{ contains(fromJSON(inputs.profiles), 'thread_sanitizer') }}
+        needs: prepare
         container:
             image: asherikov/ccws:${{ inputs.distro }}
             # Tests run with address space randomization disabled (setarch),
@@ -158,7 +166,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="${{ inputs.wshandler_args }}"
+                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
                 sudo apt update
                 make dep_install
             - run: |
@@ -174,6 +182,7 @@ jobs:
 
     deb:
         if: ${{ contains(fromJSON(inputs.profiles), 'deb') }}
+        needs: prepare
         uses: ./.github/workflows/reusable_deb.yaml
         with:
             distro: ${{ inputs.distro }}

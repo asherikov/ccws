@@ -20,7 +20,16 @@ env:
     BUILD_PROFILE: doxygen
 
 jobs:
+    prepare:
+        runs-on: ubuntu-latest
+        outputs:
+            ccws_url_rewrite: ${{ steps.host.outputs.value }}
+        steps:
+            - id: host
+              run: echo "value=s|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|" >> "${GITHUB_OUTPUT}"
+
     dox:
+        needs: prepare
         container: asherikov/ccws:${{ inputs.distro }}
         runs-on: ubuntu-latest
         permissions:
@@ -35,7 +44,7 @@ jobs:
                 cd /ccws
                 git fetch --all
                 git checkout master
-                make wsupdate_pkgs_shallow
+                make wsupdate_pkgs_shallow WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
                 make
             - if: ${{ inputs.push == 'true' }}
               run: |
