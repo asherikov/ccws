@@ -45,7 +45,7 @@ jobs:
             ccws_url_rewrite: ${{ steps.host.outputs.value }}
         steps:
             - id: host
-              run: echo "value=s|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|" >> "${GITHUB_OUTPUT}"
+              run: echo "value=--sed 's|https://github.com|${GITHUB_SERVER_URL}|' --sed 's|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|'" >> "${GITHUB_OUTPUT}"
 
     deb:
         needs: prepare
@@ -69,7 +69,7 @@ jobs:
                             SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                             PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                             PKG_VERSION=${{ inputs.package_version }} \
-                            WSHANDLER_ARGS=\"--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'\""
+                            WSHANDLER_ARGS=\"${{ needs.prepare.outputs.ccws_url_rewrite }}\""
             - if: ${{ startsWith(inputs.profile, 'cross_') }}
               run: |
                 docker run --rm --privileged \

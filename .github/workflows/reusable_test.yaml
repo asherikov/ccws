@@ -50,7 +50,7 @@ jobs:
         steps:
             - id: host
               working-directory: /
-              run: echo "value=s|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|" >> "${GITHUB_OUTPUT}"
+              run: echo "value=--sed 's|https://github.com|${GITHUB_SERVER_URL}|' --sed 's|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|'" >> "${GITHUB_OUTPUT}"
 
     static:
         if: ${{ contains(fromJSON(inputs.profiles), 'static_checks') }}
@@ -68,7 +68,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
+                    WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
             - run: make
 
     scan_build:
@@ -87,7 +87,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
+                    WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
                 sudo apt update
                 make dep_install
             - run: |
@@ -109,7 +109,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
+                    WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
                 sudo apt update
                 make dep_install
             - run: |
@@ -135,7 +135,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
+                    WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
                 sudo apt update
                 make dep_install
             - run: |
@@ -166,7 +166,7 @@ jobs:
                     SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
-                    WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
+                    WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
                 sudo apt update
                 make dep_install
             - run: |

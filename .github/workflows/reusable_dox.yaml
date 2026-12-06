@@ -26,7 +26,7 @@ jobs:
             ccws_url_rewrite: ${{ steps.host.outputs.value }}
         steps:
             - id: host
-              run: echo "value=s|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|" >> "${GITHUB_OUTPUT}"
+              run: echo "value=--sed 's|https://github.com|${GITHUB_SERVER_URL}|' --sed 's|github.com/${GITHUB_REPOSITORY_OWNER}|${GITHUB_SERVER_URL#*://}/${GITHUB_REPOSITORY_OWNER}|'" >> "${GITHUB_OUTPUT}"
 
     dox:
         needs: prepare
@@ -44,7 +44,7 @@ jobs:
                 cd /ccws
                 git fetch --all
                 git checkout master
-                make wsupdate_pkgs_shallow WSHANDLER_ARGS="--sed '${{ needs.prepare.outputs.ccws_url_rewrite }}'"
+                make wsupdate_pkgs_shallow WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
                 make
             - if: ${{ inputs.push == 'true' }}
               run: |
