@@ -116,13 +116,16 @@ make private_dep_list PKG=package_name
 
 ### 2. Package Compilation
 
+Packages should always be built with explicitly set "reldebug" build profile unless requested otherwise.
+Output is very verbose, avoid feeding all of it to the model.
+
 **Building specific packages:**
 ```bash
 # Build one or more colcon-compatible packages with default profile (reldebug)
-make build PKG="package1 package2"
+make build PKG="package1 package2" BUILD_PROFILE=reldebug
 
 # Shortcut for building packages (substring matching)
-make pkg_name
+make pkg_name BUILD_PROFILE=reldebug
 
 # Build with a specific profile
 make build PKG="package1" BUILD_PROFILE=release

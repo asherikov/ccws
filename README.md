@@ -441,6 +441,13 @@ are mounted as volumes automatically. `qwen` configuration is stored in
 `.ccws/qwen` directory of the source space. See `ccws/make/ai.mk` for more
 details. Installation of the skill is not needed when using `CCWS` containers.
 
+Outside `CCWS` containers, install the bundled [Agent
+Skills](https://agentskills.io)-compatible `ccws` skill from the repository: in
+Claude Code, run `/plugin marketplace add asherikov/ccws` followed by
+`/plugin install ccws@ccws`, or run `npx skills add asherikov/ccws` with the
+`skills` CLI and select `ccws` and the target agent. From a local checkout, copy
+`skills/ccws` into the agent's skill directory instead.
+
 `CCWS` in CI
 ------------
 

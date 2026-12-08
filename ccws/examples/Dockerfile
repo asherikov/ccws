@@ -49,7 +49,7 @@ RUN \
 --mount=target=/ccws_docker_context,ro \
     cd /ccws_docker_context \
     && mkdir -p /ccws/workspace/src "${CCWS_CACHE}" \
-    && cp -r .clang-format .git .github .gitignore LICENSE Makefile README.md ccws setup.bash agentic_coding_plugin /ccws/ \
+    && cp -r .clang-format .git .github .gitignore LICENSE Makefile README.md ccws setup.bash skills /ccws/ \
     && cp -r /ccws/ccws/examples/skel/* /home/ccws/ \
     && cp -r /ccws/ccws/examples/skel/* /root/ \
     && chown -R ccws /ccws /home/ccws "${CCWS_CACHE}" \

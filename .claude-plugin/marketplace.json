@@ -1,0 +1,13 @@
+{
+    "name": "ccws",
+    "owner": {
+        "name": "Alexander Sherikov"
+    },
+    "plugins": [
+        {
+            "name": "ccws",
+            "source": "./",
+            "description": "CCWS development environment skills for coding agents."
+        }
+    ]
+}
