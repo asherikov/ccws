@@ -60,7 +60,7 @@ jobs:
             BUILD_PROFILE: static_checks
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
-              run: echo "CCACHE_DISABLE=1" >> "${GITHUB_ENV}"
+              run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -82,7 +82,7 @@ jobs:
             CCWS_BUILD_CACHE_TOOL: buildcache
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
-              run: echo "BUILDCACHE_DISABLE=1" >> "${GITHUB_ENV}"
+              run: echo "BUILDCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -106,7 +106,7 @@ jobs:
             BUILD_PROFILE: coverage,reldebug
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
-              run: echo "CCACHE_DISABLE=1" >> "${GITHUB_ENV}"
+              run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -134,7 +134,7 @@ jobs:
             BUILD_PROFILE: addr_undef_sanitizers
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
-              run: echo "CCACHE_DISABLE=1" >> "${GITHUB_ENV}"
+              run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -167,7 +167,7 @@ jobs:
             BUILD_PROFILE: thread_sanitizer
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
-              run: echo "CCACHE_DISABLE=1" >> "${GITHUB_ENV}"
+              run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
