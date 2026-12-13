@@ -148,7 +148,7 @@ jobs:
                 make dep_install
             - run: |
                 make ${{ inputs.build_target }}
-                make wstest JOBS=${{ inputs.test_jobs }}
+                make wstest JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="address_sanitizer"
             - if: ${{ !cancelled() }}
               # test_results fails when tests have failed, wstest above already gates the job
               run: make test_results || true
