@@ -54,7 +54,7 @@ jobs:
             # https://github.com/docker/setup-qemu-action is an alternative, but no sudo and requires additional helper container
             - run: |
                 sudo apt update
-                sudo apt install -y qemu-user-static binfmt-support
+                sudo apt install -y qemu-user-binfmt binfmt-support
                 sudo update-binfmts --enable
             - run: |
                 sudo docker pull asherikov/ccws:${{ inputs.distro }}
