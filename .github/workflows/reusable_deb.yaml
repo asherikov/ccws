@@ -51,14 +51,17 @@ jobs:
         needs: prepare
         runs-on: ubuntu-latest
         steps:
-            # https://github.com/docker/setup-qemu-action
-            - uses: docker/setup-qemu-action@v3
+            # https://github.com/docker/setup-qemu-action is an alternative, but no sudo and requires additional helper container
             - run: |
-                docker pull asherikov/ccws:${{ inputs.distro }}
+                sudo apt update
+                sudo apt install -y qemu-user-static binfmt-support
+                sudo update-binfmts --enable
+            - run: |
+                sudo docker pull asherikov/ccws:${{ inputs.distro }}
                 mkdir -p artifacts
                 mkdir -p src
             - run: |
-                docker run --rm \
+                sudo docker run --rm \
                     --volume ./src:/ccws/workspace/src \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
@@ -72,11 +75,15 @@ jobs:
                             WSHANDLER_ARGS=\"${{ needs.prepare.outputs.ccws_url_rewrite }}\""
             - if: ${{ startsWith(inputs.profile, 'cross_') }}
               run: |
-                docker run --rm --privileged \
+                CCACHE_ENV=()
+                if [ "${GITHUB_SERVER_URL}" = "https://github.com" ]; then
+                    CCACHE_ENV=(--env CCACHE_DISABLE=1)
+                fi
+                sudo docker run --rm --privileged \
+                    "${CCACHE_ENV[@]}" \
                     --volume ./src:/ccws/workspace/src \
                     --volume ./artifacts:/ccws/workspace/artifacts \
                     --env BUILD_PROFILE=${{ inputs.profile }} \
-                    --env CCACHE_DISABLE=true \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
                         sudo mkdir -p "\${CCWS_CACHE}" \
@@ -88,11 +95,15 @@ jobs:
                         && make ${{ inputs.build_target }} BUILD_PROFILE=deb,${{ inputs.profile }} JOBS=2"
             - if: ${{ ! startsWith(inputs.profile, 'cross_') }}
               run: |
-                docker run --rm --privileged \
+                CCACHE_ENV=()
+                if [ "${GITHUB_SERVER_URL}" = "https://github.com" ]; then
+                    CCACHE_ENV=(--env CCACHE_DISABLE=1)
+                fi
+                sudo docker run --rm --privileged \
+                    "${CCACHE_ENV[@]}" \
                     --volume ./src:/ccws/workspace/src \
                     --volume ./artifacts:/ccws/workspace/artifacts \
                     --env BUILD_PROFILE=${{ inputs.profile }} \
-                    --env CCACHE_DISABLE=true \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
                         sudo mkdir -p "\${CCWS_CACHE}" \
@@ -102,7 +113,7 @@ jobs:
                         && make ${{ inputs.build_target }} BUILD_PROFILE=deb,${{ inputs.profile }} JOBS=2"
             - if: ${{ inputs.cloudsmith_repo != '' }}
               run: |
-                docker run --rm \
+                sudo docker run --rm \
                     --volume ./artifacts:/ccws/workspace/artifacts \
                     --env CLOUDSMITH_API_KEY=${{ secrets.cloudsmith_token }} \
                     asherikov/ccws:${{ inputs.distro }} \
