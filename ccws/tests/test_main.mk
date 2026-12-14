@@ -22,8 +22,8 @@ test:
 	${MAKE} -f ${THIS_MAKEFILE} test_cmake_toolchain
 	# ---
 	# test various build profiles
-	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=addr_undef_sanitizers
-	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=thread_sanitizer
+	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=addr_undef_sanitizers EXEC_PROFILE=address_sanitizer
+	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=thread_sanitizer EXEC_PROFILE=thread_sanitizer
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=clang
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=clang_tidy CCWS_BUILD_CACHE_TOOL=buildcache
 	${MAKE} buildcache_stats
@@ -119,6 +119,7 @@ test_cmake_toolchain:
 	rm -Rf "${TEST_SOURCE_DIR}/.ccws"
 
 build_with_profile:
+	env | sort
 	${MAKE} wsclean
 	${MAKE} bp_install_build
 	${MAKE} build_all

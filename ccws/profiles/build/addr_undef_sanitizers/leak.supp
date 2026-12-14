@@ -14,3 +14,4 @@ leak:libstdc++.so.6
 
 # operator new(unsigned long)
 leak:libasan.so
+

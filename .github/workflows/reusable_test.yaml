@@ -70,7 +70,9 @@ jobs:
                     PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
                     PKG_VERSION=${{ inputs.package_version }} \
                     WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
-            - run: make
+            - run: |
+                make
+                make ccache_stats
 
     scan_build:
         if: ${{ contains(fromJSON(inputs.profiles), 'scan_build') }}
@@ -96,6 +98,7 @@ jobs:
                 make dep_install
             - run: |
                 make ${{ inputs.build_target }}
+                make buildcache_stats
 
     reldebug:
         if: ${{ contains(fromJSON(inputs.profiles), 'reldebug') }}
@@ -121,6 +124,8 @@ jobs:
             - run: |
                 make ${{ inputs.build_target }}
                 make wstest JOBS=${{ inputs.test_jobs }}
+            - if: ${{ !cancelled() }}
+              run: make ccache_stats
             - if: ${{ !cancelled() }}
               # test_results fails when tests have failed, wstest above already gates the job
               run: make test_results || true
@@ -149,6 +154,8 @@ jobs:
             - run: |
                 make ${{ inputs.build_target }}
                 make wstest JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="address_sanitizer"
+            - if: ${{ !cancelled() }}
+              run: make ccache_stats
             - if: ${{ !cancelled() }}
               # test_results fails when tests have failed, wstest above already gates the job
               run: make test_results || true
@@ -185,7 +192,9 @@ jobs:
                 # aborts on any other mapping in 'CheckAndProtect'; on runners with
                 # vm.mmap_rnd_bits=32 PIE binaries and libraries are loaded outside
                 # of the allowed regions, so disable address space randomization.
-                setarch $(uname -m) -R make wstest JOBS=${{ inputs.test_jobs }}
+                setarch $(uname -m) -R make wstest JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="thread_sanitizer"
+            - if: ${{ !cancelled() }}
+              run: make ccache_stats
             - if: ${{ !cancelled() }}
               # test_results fails when tests have failed, wstest above already gates the job
               run: make test_results || true

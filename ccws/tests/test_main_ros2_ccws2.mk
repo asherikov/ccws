@@ -26,8 +26,8 @@ test:
 	# ---
 	# test various build profiles
 	sudo apt install ros-${ROS_DISTRO}-ros2cli # used to test setup.bash
-	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=addr_undef_sanitizers
-	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=thread_sanitizer
+	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=addr_undef_sanitizers EXEC_PROFILE=address_sanitizer
+	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=thread_sanitizer EXEC_PROFILE=thread_sanitizer
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=clang
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=clang_tidy CCWS_BUILD_CACHE_TOOL=buildcache
 	${MAKE} buildcache_stats
@@ -36,6 +36,7 @@ test:
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=deprecate,coverage,reldebug
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=build_profiler
 	${MAKE} -f ${THIS_MAKEFILE} build_with_profile BUILD_PROFILE=reldebug
+	bash -c "source setup.bash && ros2"
 	# ---
 	# clangd + iwyu (both use reldebug compilation database)
 	${MAKE} bp_install_build BUILD_PROFILE=clangd,reldebug
@@ -149,4 +150,3 @@ build_with_profile:
 	${MAKE} test_with_deps PKG=examples_rclcpp_minimal_subscriber
 	${MAKE} ctest_with_deps PKG=examples_rclcpp_minimal_subscriber
 	rm -Rf "${TEST_SOURCE_DIR}/.ccws"
-	bash -c "source setup.bash && ros2"
