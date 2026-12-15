@@ -83,10 +83,13 @@ jobs:
                     "${CCACHE_ENV[@]}" \
                     --volume ./src:/ccws/workspace/src \
                     --volume ./artifacts:/ccws/workspace/artifacts \
+                    --volume /cache:/cache \
+                    --env SHOGGOTH_DOMAIN \
                     --env BUILD_PROFILE=${{ inputs.profile }} \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
-                        sudo mkdir -p "\${CCWS_CACHE}" \
+                        make shoggoth_setup \
+                        && sudo mkdir -p "\${CCWS_CACHE}" \
                         && sudo chown -R ccws "/ccws/workspace/" "\${CCWS_CACHE}" \
                         && sudo apt update \
                         && make dep_install BUILD_PROFILE=reldebug \
@@ -103,10 +106,13 @@ jobs:
                     "${CCACHE_ENV[@]}" \
                     --volume ./src:/ccws/workspace/src \
                     --volume ./artifacts:/ccws/workspace/artifacts \
+                    --volume /cache:/cache \
+                    --env SHOGGOTH_DOMAIN \
                     --env BUILD_PROFILE=${{ inputs.profile }} \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
-                        sudo mkdir -p "\${CCWS_CACHE}" \
+                        make shoggoth_setup \
+                        && sudo mkdir -p "\${CCWS_CACHE}" \
                         && sudo chown -R ccws "/ccws/workspace/" "\${CCWS_CACHE}" \
                         && sudo apt update \
                         && make dep_install \

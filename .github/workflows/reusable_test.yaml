@@ -54,13 +54,17 @@ jobs:
     static:
         if: ${{ contains(fromJSON(inputs.profiles), 'static_checks') }}
         needs: prepare
-        container: asherikov/ccws:${{ inputs.distro }}
+        container:
+            image: asherikov/ccws:${{ inputs.distro }}
+            volumes:
+                - /cache:/cache
         runs-on: ubuntu-latest
         env:
             BUILD_PROFILE: static_checks
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
               run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
+            - run: make shoggoth_setup
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -77,7 +81,10 @@ jobs:
     scan_build:
         if: ${{ contains(fromJSON(inputs.profiles), 'scan_build') }}
         needs: prepare
-        container: asherikov/ccws:${{ inputs.distro }}
+        container:
+            image: asherikov/ccws:${{ inputs.distro }}
+            volumes:
+                - /cache:/cache
         runs-on: ubuntu-latest
         env:
             BUILD_PROFILE: scan_build
@@ -85,6 +92,7 @@ jobs:
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
               run: echo "BUILDCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
+            - run: make shoggoth_setup
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -103,13 +111,17 @@ jobs:
     reldebug:
         if: ${{ contains(fromJSON(inputs.profiles), 'reldebug') }}
         needs: prepare
-        container: asherikov/ccws:${{ inputs.distro }}
+        container:
+            image: asherikov/ccws:${{ inputs.distro }}
+            volumes:
+                - /cache:/cache
         runs-on: ubuntu-latest
         env:
             BUILD_PROFILE: coverage,reldebug
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
               run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
+            - run: make shoggoth_setup
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -133,13 +145,17 @@ jobs:
     addr_undef_sanitizers:
         if: ${{ contains(fromJSON(inputs.profiles), 'addr_undef_sanitizers') }}
         needs: prepare
-        container: asherikov/ccws:${{ inputs.distro }}
+        container:
+            image: asherikov/ccws:${{ inputs.distro }}
+            volumes:
+                - /cache:/cache
         runs-on: ubuntu-latest
         env:
             BUILD_PROFILE: addr_undef_sanitizers
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
               run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
+            - run: make shoggoth_setup
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |
@@ -165,6 +181,8 @@ jobs:
         needs: prepare
         container:
             image: asherikov/ccws:${{ inputs.distro }}
+            volumes:
+                - /cache:/cache
             # Tests run with address space randomization disabled (setarch),
             # which needs the personality syscall -- blocked by the default
             # seccomp profile of the container runtime.
@@ -175,6 +193,7 @@ jobs:
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
               run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
+            - run: make shoggoth_setup
             - run: sudo mkdir -p "${CCWS_CACHE}"
             - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
             - run: |

@@ -53,7 +53,7 @@ then
     # Authoritative target triple from the C compiler; encodes libc and (for arm)
     # hard/soft float in one stable string. ${CC:-cc} respects an explicit $CC
     # override. Avoids /proc/cpuinfo parsing and libc introspection.
-    DM=$(${CC:-cc} -dumpmachine 2>/dev/null)
+    DM=$(${CC:-cc} -dumpmachine 2>/dev/null || true)
 
     case "${DM}" in
         *-linux-gnueabihf)  CCWS_TRIPLE_ABI=gnueabihf;;
