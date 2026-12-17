@@ -28,7 +28,7 @@ on:
                 type: string
             profiles:
                 required: false
-                default: '["static_checks", "scan_build", "reldebug", "addr_undef_sanitizers", "thread_sanitizer", "deb"]'
+                default: '["static_checks", "clang_tidy", "reldebug", "addr_undef_sanitizers", "thread_sanitizer", "deb"]'
                 type: string
             test_jobs:
                 required: false
@@ -88,6 +88,32 @@ jobs:
         runs-on: ubuntu-latest
         env:
             BUILD_PROFILE: scan_build
+        steps:
+            - run: make shoggoth_setup
+            - run: sudo mkdir -p "${CCWS_CACHE}"
+            - run: sudo chown -R ccws "${GITHUB_WORKSPACE}" "${CCWS_CACHE}"
+            - run: |
+                make checkout_src \
+                    SOURCE_SPACE_REPO=${{ github.server_url }}/${{ inputs.workspace_github_repo }}.git \
+                    SOURCE_SPACE_VERSION=${{ inputs.workspace_version }} \
+                    PKG_REPO=${{ github.server_url }}/${{ inputs.package_github_repo }}.git \
+                    PKG_VERSION=${{ inputs.package_version }} \
+                    WSHANDLER_ARGS="${{ needs.prepare.outputs.ccws_url_rewrite }}"
+                sudo apt update
+                make dep_install
+            - run: |
+                make ${{ inputs.build_target }}
+
+    clang_tidy:
+        if: ${{ contains(fromJSON(inputs.profiles), 'clang_tidy') }}
+        needs: prepare
+        container:
+            image: asherikov/ccws:${{ inputs.distro }}
+            volumes:
+                - /cache:/cache
+        runs-on: ubuntu-latest
+        env:
+            BUILD_PROFILE: clang_tidy
             CCWS_BUILD_CACHE_TOOL: buildcache
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
