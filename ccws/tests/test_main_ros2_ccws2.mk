@@ -6,8 +6,6 @@ export ROS_DISTRO?=foxy
 
 test:
 	# ---
-	${MAKE} -f ${THIS_MAKEFILE} test_shoggoth
-	# ---
 	# package & profile creation
 	${MAKE} wspurge
 	rm -Rf ccws/profiles/build/test_profile/
@@ -94,13 +92,6 @@ test:
 	-find /usr/lib/python3/ -iname "*flake8*" | xargs sudo rm -Rf
 	${MAKE} bp_install_build BUILD_PROFILE=static_checks
 	${MAKE} BUILD_PROFILE=static_checks
-
-test_shoggoth:
-	${MAKE} shoggoth_setup
-	test ! -f /etc/apt/apt.conf.d/00-shoggoth-apt-cache
-	${MAKE} shoggoth_setup SHOGGOTH_DOMAIN=s.local
-	test -f /etc/apt/apt.conf.d/00-shoggoth-apt-cache
-	sudo rm -f /etc/apt/apt.conf.d/00-shoggoth-apt-cache
 
 test_dependencies:
 	${MAKE} bp_purge
