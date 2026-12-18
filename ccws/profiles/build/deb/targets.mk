@@ -111,7 +111,7 @@ private_dpkg_deb_jammy:
 	dpkg-deb -Zzstd -z9 --root-owner-group --build "${CCWS_DEB_ROOT}" "${CCWS_DEB_OUTPUT}"
 
 private_dpkg_deb_noble:
-	dpkg-deb -Zzstd -z9 --root-owner-group --threads-max=${JOBS} --build "${CCWS_DEB_ROOT}" "${CCWS_DEB_OUTPUT}"
+	dpkg-deb -Zzstd -z9 --root-owner-group --threads-max=${CCWS_JOBS} --build "${CCWS_DEB_ROOT}" "${CCWS_DEB_OUTPUT}"
 
 private_dpkg_deb_resolute: private_dpkg_deb_noble
 	# ubuntu 26

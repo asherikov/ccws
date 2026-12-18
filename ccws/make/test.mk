@@ -55,7 +55,7 @@ test: assert_PKG_arg_must_be_specified
 		--event-handlers console_direct+ \
 		--merge-install \
 		--executor sequential \
-		--ctest-args --output-on-failure -j ${JOBS} \
+		--ctest-args --output-on-failure -j ${CCWS_JOBS} \
 		--build-base \"\$${CCWS_BUILD_DIR}\" \
 		--install-base \"\$${CCWS_INSTALL_DIR_BUILD}\" \
 		--base-paths "${CCWS_SOURCE_DIR}" \
@@ -69,7 +69,7 @@ ctest: assert_PKG_arg_must_be_specified
 		"time ( source ${CCWS_ROOT}/setup.bash ${CCWS_BUILD_PROFILES} test ${EXEC_PROFILE}; \
 		mkdir -p \"\$${CCWS_ARTIFACTS_DIR}\"; \
 		cd \"\$${CCWS_BUILD_DIR}/{}\"; \
-		time \$${CCWS_TEST_WRAPPER} ctest --schedule-random --output-on-failure --output-log \"\$${CCWS_ARTIFACTS_DIR}/ctest_{}.log\" -j ${JOBS} --tests-regex '${TEST_REGEX}')" \
+		time \$${CCWS_TEST_WRAPPER} ctest --schedule-random --output-on-failure --output-log \"\$${CCWS_ARTIFACTS_DIR}/ctest_{}.log\" -j ${CCWS_JOBS} --tests-regex '${TEST_REGEX}')" \
 		&& ${MAKE} showtestresults || ${MAKE} showtestresults
 
 test_with_deps: assert_PKG_arg_must_be_specified

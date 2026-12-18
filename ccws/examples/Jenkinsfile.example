@@ -12,8 +12,8 @@ pipeline {
     environment {
         // Can generally be detected automatically if ROS is installed in the container
         ROS_DISTRO = 'humble'
-        // If you are building C++ project make sure that available memory is at least JOBS*2 Gb.
-        JOBS = 4
+        // If you are building C++ project make sure that available memory is at least CCWS_JOBS*2 Gb.
+        CCWS_JOBS = 4
         // Is used for building debian packages.
         EMAIL = 'continuous@sevendof.com'
         AUTHOR = 'continuous'

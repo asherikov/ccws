@@ -131,7 +131,7 @@ make pkg_name BUILD_PROFILE=reldebug
 make build PKG="package1" BUILD_PROFILE=release
 
 # Limit the number of build jobs
-make build PKG="package1" JOBS=2
+make build PKG="package1" CCWS_JOBS=2
 ```
 
 **Cleaning build data:**
@@ -236,7 +236,7 @@ Override developer and vendor specific parameters by adding them to `make/config
 ```makefile
 # Example custom configuration in make/config.mk
 BUILD_PROFILE ?= reldebug
-JOBS ?= $(shell nproc)
+CCWS_JOBS ?= $(shell nproc)
 ```
 
 ## Best Practices

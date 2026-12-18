@@ -60,8 +60,9 @@ export CCWS_TOOLS_DIR?=${CCWS_DIR}/tools
 export PATH::=${CCWS_TOOLS_DIR}/bin:${PATH}
 
 # maximum amout of memory required for a single compilation job -- used to compute job limit
+# JOBS is deprecated
 MEMORY_PER_JOB_MB?=2048
-export JOBS?=$(shell "${CCWS_TOOLS_DIR}/bin/ccws_guess_jobs.sh" ${MEMORY_PER_JOB_MB})
+export CCWS_JOBS?=$(if $(JOBS),$(JOBS),$(shell "${CCWS_TOOLS_DIR}/bin/ccws_guess_jobs.sh" ${MEMORY_PER_JOB_MB}))
 
 
 export OS_DISTRO_BUILD?=$(shell lsb_release -cs 2> /dev/null || echo "UKNOWN")
@@ -140,8 +141,8 @@ assert_AUTHOR_must_not_be_empty:
 assert_EMAIL_must_not_be_empty:
 	test "${EMAIL}" != "" > /dev/null
 
-assert_JOBS_arg_must_be_positive_integer:
-	test "${JOBS}" -gt 0
+assert_CCWS_JOBS_arg_must_be_positive_integer:
+	test "${CCWS_JOBS}" -gt 0
 
 
 build_glob:
@@ -157,14 +158,14 @@ bp_%_build: private_build
 	# skip to default
 
 # --log-level DEBUG
-private_build: assert_PKG_arg_must_be_specified assert_JOBS_arg_must_be_positive_integer
+private_build: assert_PKG_arg_must_be_specified assert_CCWS_JOBS_arg_must_be_positive_integer
 	mkdir -p "${CCWS_BUILD_DIR}"
 	mkdir -p "${CCWS_ARTIFACTS_DIR}"
 	# override make flags to enable multithreaded builds
 	# CMAKE_INSTALL_PREFIX does not have effect if set only in toolchain when rebuilding
 	#--log-level debug
 	date
-	env MAKEFLAGS="-j${JOBS}" ${CCWS_BUILD_WRAPPER} colcon \
+	env MAKEFLAGS="-j${CCWS_JOBS}" ${CCWS_BUILD_WRAPPER} colcon \
 		--log-base ${CCWS_LOG_DIR} \
 		build \
 		--event-handlers console_direct+ \

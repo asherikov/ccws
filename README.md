@@ -211,7 +211,8 @@ Compilation
   names.
 - `make <pkg>` -- a shortcut for `make build`, but `<pkg>` can be a substring of
   package name. All packages matching the given substring will be built.
-- The number of jobs can be overriden with `JOBS=X` parameter.
+- The number of jobs can be overridden with `CCWS_JOBS=X` parameter. `JOBS=X`
+  is accepted as a legacy alias when `CCWS_JOBS` is not set.
 - `make build PKG=<pkg> BUILD_PROFILE=scan_build` overrides default profile.
 
 Running

@@ -10,7 +10,7 @@ bp_iwyu_build: assert_multiple_valid_profiles_must_be_provided bp_copy_compile_c
 	bash -c "${SETUP_SCRIPT}; \
 		iwyu_tool \
 			-p '${CCWS_BUILD_DIR}' \
-			-j ${JOBS} \
+			-j ${CCWS_JOBS} \
 			-- \$${CCWS_IWYU_ARGS} \
 			> '${CCWS_BUILD_DIR}/iwyu.log' 2>&1"
 	# include-what-you-use does not use exit codes to report findings, they

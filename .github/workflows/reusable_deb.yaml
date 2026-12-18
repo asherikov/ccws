@@ -84,7 +84,7 @@ jobs:
                     --volume ./src:/ccws/workspace/src \
                     --volume ./artifacts:/ccws/workspace/artifacts \
                     --volume /cache:/cache \
-                    --env SHOGGOTH_DOMAIN \
+                    --env SHOGGOTH_DOMAIN="${SHOGGOTH_DOMAIN}" \
                     --env BUILD_PROFILE=${{ inputs.profile }} \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
@@ -95,7 +95,7 @@ jobs:
                         && make dep_install BUILD_PROFILE=reldebug \
                         && make cross_install IMAGE=ubuntu:${{ inputs.distro }} \
                         && make cross_mount \
-                        && make ${{ inputs.build_target }} BUILD_PROFILE=deb,${{ inputs.profile }} JOBS=2"
+                        && make ${{ inputs.build_target }} BUILD_PROFILE=deb,${{ inputs.profile }} CCWS_JOBS=2"
             - if: ${{ ! startsWith(inputs.profile, 'cross_') }}
               run: |
                 CCACHE_ENV=()
@@ -107,7 +107,7 @@ jobs:
                     --volume ./src:/ccws/workspace/src \
                     --volume ./artifacts:/ccws/workspace/artifacts \
                     --volume /cache:/cache \
-                    --env SHOGGOTH_DOMAIN \
+                    --env SHOGGOTH_DOMAIN="${SHOGGOTH_DOMAIN}" \
                     --env BUILD_PROFILE=${{ inputs.profile }} \
                     asherikov/ccws:${{ inputs.distro }} \
                     sh -c " \
@@ -116,7 +116,7 @@ jobs:
                         && sudo chown -R ccws "/ccws/workspace/" "\${CCWS_CACHE}" \
                         && sudo apt update \
                         && make dep_install \
-                        && make ${{ inputs.build_target }} BUILD_PROFILE=deb,${{ inputs.profile }} JOBS=2"
+                        && make ${{ inputs.build_target }} BUILD_PROFILE=deb,${{ inputs.profile }} CCWS_JOBS=2"
             - if: ${{ inputs.cloudsmith_repo != '' }}
               run: |
                 sudo docker run --rm \

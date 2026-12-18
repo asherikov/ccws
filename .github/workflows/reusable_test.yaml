@@ -161,7 +161,7 @@ jobs:
                 make dep_install
             - run: |
                 make ${{ inputs.build_target }}
-                make wstest JOBS=${{ inputs.test_jobs }}
+                make wstest CCWS_JOBS=${{ inputs.test_jobs }}
             - if: ${{ !cancelled() }}
               run: make ccache_stats
             - if: ${{ !cancelled() }}
@@ -195,7 +195,7 @@ jobs:
                 make dep_install
             - run: |
                 make ${{ inputs.build_target }}
-                make wstest JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="address_sanitizer"
+                make wstest CCWS_JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="address_sanitizer"
             - if: ${{ !cancelled() }}
               run: make ccache_stats
             - if: ${{ !cancelled() }}
@@ -237,7 +237,7 @@ jobs:
                 # aborts on any other mapping in 'CheckAndProtect'; on runners with
                 # vm.mmap_rnd_bits=32 PIE binaries and libraries are loaded outside
                 # of the allowed regions, so disable address space randomization.
-                setarch $(uname -m) -R make wstest JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="thread_sanitizer"
+                setarch $(uname -m) -R make wstest CCWS_JOBS=${{ inputs.test_jobs }} EXEC_PROFILE="thread_sanitizer"
             - if: ${{ !cancelled() }}
               run: make ccache_stats
             - if: ${{ !cancelled() }}

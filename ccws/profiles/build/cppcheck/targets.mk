@@ -10,7 +10,7 @@ bp_cppcheck_build: assert_multiple_valid_profiles_must_be_provided
 	sed -i -e 's/^/*:/' -e 's/$$/*/' '${CCWS_BUILD_DIR}/suppressions'
 	bash -c "${SETUP_SCRIPT}; \
 		cppcheck \
-			-j ${JOBS} \
+			-j ${CCWS_JOBS} \
 			--relative-paths \
 			--template='[{file}:{line}]  {severity}  {id}  {message}' \
 			--language=c++ --std=c++\$${CCWS_CXX_STANDARD} \

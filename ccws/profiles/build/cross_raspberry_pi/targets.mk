@@ -3,7 +3,7 @@ assert_BUILD_PROFILE_must_be_cross_raspberry_pi:
 
 bp_cross_raspberry_pi_install_build: cross_common_install_build cross_purge install_ccws_build_deps
 	sudo ${APT_INSTALL} unzip
-	${MAKE} -j${JOBS} bp_cross_raspberry_pi_install_build_compiler
+	${MAKE} -j${CCWS_JOBS} bp_cross_raspberry_pi_install_build_compiler
 
 bp_cross_raspberry_pi_install_build_compiler: assert_BUILD_PROFILE_must_be_cross_raspberry_pi
 	# gcc -> https://github.com/Pro/raspi-toolchain/

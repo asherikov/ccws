@@ -8,7 +8,7 @@ wsinit:
 	! ${CMD_WSHANDLER} is_source_space
 	mkdir -p "${CCWS_SOURCE_DIR}"
 	touch "${CCWS_SOURCE_DIR}/.${REPO_LIST_FORMAT}"
-	cd ${CCWS_SOURCE_DIR}; bash -c "echo '${REPOS}' | sed -e 's/ \+/ /g' -e 's/ /\n/g' | ${CCWS_XARGS} -P ${JOBS} git clone {}"
+	cd ${CCWS_SOURCE_DIR}; bash -c "echo '${REPOS}' | sed -e 's/ \+/ /g' -e 's/ /\n/g' | ${CCWS_XARGS} -P ${CCWS_JOBS} git clone {}"
 	-${MAKE} wsscrape_all
 	${MAKE} wsupdate
 
@@ -40,13 +40,13 @@ wsupdate_shallow:
 
 # Update workspace & all packages
 wsupdate_pkgs:
-	${CMD_WSHANDLER} -j ${JOBS} -k ${CCWS_PREFER_VERSION_FLAG} update
+	${CMD_WSHANDLER} -j ${CCWS_JOBS} -k ${CCWS_PREFER_VERSION_FLAG} update
 
 wsupdate_pkgs_shallow:
-	${CMD_WSHANDLER} -j ${JOBS} -p shallow ${CCWS_PREFER_VERSION_FLAG} update
+	${CMD_WSHANDLER} -j ${CCWS_JOBS} -p shallow ${CCWS_PREFER_VERSION_FLAG} update
 
 wsupdate_pkgs_shallow_rebase:
-	${CMD_WSHANDLER} -j ${JOBS} -p shallow,rebase ${CCWS_PREFER_VERSION_FLAG} update
+	${CMD_WSHANDLER} -j ${CCWS_JOBS} -p shallow,rebase ${CCWS_PREFER_VERSION_FLAG} update
 
 
 add:

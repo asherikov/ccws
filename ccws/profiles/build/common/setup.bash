@@ -7,6 +7,8 @@ WORKSPACE_DIR="$(realpath "${WORKSPACE_DIR}")"
 BUILD_PROFILES_DIR=${BUILD_PROFILES_DIR:-"${CCWS_DIR}/profiles/build"}
 export WORKSPACE_DIR BUILD_PROFILES_DIR
 
+CCWS_JOBS=${CCWS_JOBS:-${JOBS:-}}
+
 if [ -z "${CCWS_BUILD_PROFILES}" ]
 then
     echo "Profile is not defined"
@@ -247,9 +249,9 @@ then
 fi
 
 # since 3.12: https://cmake.org/cmake/help/latest/envvar/CMAKE_BUILD_PARALLEL_LEVEL.html
-if [ -n "${JOBS}" ]
+if [ -n "${CCWS_JOBS}" ]
 then
-    CMAKE_BUILD_PARALLEL_LEVEL=${JOBS}
+    CMAKE_BUILD_PARALLEL_LEVEL=${CCWS_JOBS}
     export CMAKE_BUILD_PARALLEL_LEVEL
 fi
 
@@ -433,7 +435,7 @@ export ZERO_AR_DATE=1
 ##########################################################################################
 # other
 #
-MAKEFLAGS="-j${JOBS}"
+MAKEFLAGS="-j${CCWS_JOBS}"
 export MAKEFLAGS
 
 umask u=rwx,g=rx,o=rx
