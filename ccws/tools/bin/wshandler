@@ -63,6 +63,7 @@ help()
     wsh_echo "                                                      #should be set after -r and -t."
     wsh_echo "  -T|--tag <TAG>                 {}                   # Filter repositories by tags"
     wsh_echo "                                                      #can be specified multiple times"
+    wsh_echo "  -x|--version-prefix <PREFIX>   {}                   # Prefix for version tags used by version_number and release"
     wsh_echo "  -e|--env-subst                                      # Perform environment variable substitution"
     wsh_echo "                                                      #in repository lists (disabled by default),"
     wsh_echo "                                                      #gettext envsubst has to be installed"
@@ -73,7 +74,8 @@ help()
     wsh_echo ""
     wsh_echo "Repository list commands:"
     wsh_echo "  Information:"
-    wsh_echo "    [-u|--unsorted] status    # show workspace status"
+    wsh_echo "    [-u|--unsorted] [-w|--nowrap] status    # show workspace status"
+    wsh_echo "      # nowrap: crop columns to the terminal width, all fields are still present"
     wsh_echo "    is_source_space           # check if a directory is a workspace"
     wsh_echo ""
     wsh_echo "  Initialization:"
@@ -82,7 +84,7 @@ help()
     wsh_echo "        default   # plain clone"
     wsh_echo "        shallow   # shallow clone"
     wsh_echo "        nolfs     # disable git LFS"
-    wsh_echo "    [-P|--prefer-version <REF>] clone git <LIST_REPOSITORY> [<BRANCH>]    # clone workspace from a given repository"
+    wsh_echo "    [-V|--target-version <REF>] clone git <LIST_REPOSITORY> [<BRANCH>]    # clone workspace from a given repository"
     wsh_echo "    init [git <PACKAGE_REPOSITORY> ...]       # initialize new workspace"
     wsh_echo ""
     wsh_echo "  Modification:"
@@ -120,7 +122,7 @@ help()
     wsh_echo "        version    # skip repositories whose current version matches the repository list"
     wsh_echo "    unshallow [<PACKAGE_NAME> ...]        # git unshallow"
     wsh_echo "    feature_branches [<PACKAGE_NAME> ...] # list git feature branches"
-    wsh_echo "    [-p|--policy <POLICY1[,POLICY2]>] [-P|--prefer-version <REF>] update [<PACKAGE_NAME> ...] # git pull"
+    wsh_echo "    [-p|--policy <POLICY1[,POLICY2]>] [-V|--target-version <REF>] update [<PACKAGE_NAME> ...] # git pull"
     wsh_echo "      # policies:"
     wsh_echo "        default      # plain clone"
     wsh_echo "        shallow      # shallow clone"
@@ -140,7 +142,14 @@ help()
     wsh_echo "        set         # set version directly, requires <VERSION> argument"
     wsh_echo "      # optional:"
     wsh_echo "        tag         # commit changes and create a git tag after updating files"
-    wsh_echo "    [-j|--jobs <NUM_THREADS> {1}] foreach git [<PACKAGE_NAME> ...] '<COMMAND>'  # execute command in each repository"
+    wsh_echo "    [-j|--jobs <NUM_THREADS> {1}] foreach git [<PACKAGE_NAME> ...] '<COMMAND>'"
+    wsh_echo "      # execute command in each repository"
+    wsh_echo "    [-f|--filter <GLOB_PATTERN>] [-V|--target-version <VERSION> {Forthcoming}]"
+    wsh_echo "      [-o|--output <FILENAME> {CHANGELOG.rst}] changelog [<PACKAGE_NAME> ...]"
+    wsh_echo "      # generate changelog file, --filter restricts which git tags get sections"
+    wsh_echo "    [-f|--filter <GLOB_PATTERN>] [-p|--policy <POLICY {set}>] release [<VERSION>] [<REPO> ...]"
+    wsh_echo "      # combined changelog + version_number; always commits changes and creates a tag"
+    wsh_echo "      # bump policies compute <VERSION> and use it as the changelog title"
     wsh_echo ""
     wsh_echo "  Branching commands:"
     wsh_echo "    branch show ['<GREP_PATTERN>']                    # show matching branches"
@@ -164,54 +173,92 @@ help()
 }
 
 
-update_root()
+git_policy_setup()
 {
+    local -a POLICIES
     IFS=',' read -ra POLICIES <<< "${WSH_COMMAND_POLICY}"
 
-    if [ -d "${WSH_WORKSPACE_ROOT}/.git" ]
+    GIT=(env)
+    PULL_ARGS=()
+    CLONE_ARGS=()
+    UNMODIFIED=NO
+    ORIGIN=NO
+    SUBMODULES=YES
+    for POLICY in "${POLICIES[@]}"
+    do
+        case ${POLICY} in
+            # --no-tags -- we need tags
+            # --single-branch -- implied by --depth
+            shallow)      CLONE_ARGS+=(--depth 1 --shallow-submodules);;
+            unmodified)   UNMODIFIED=YES;;
+            nosubmodules) SUBMODULES=NO;;
+            nolfs)        GIT+=("GIT_LFS_SKIP_SMUDGE=1");;
+            rebase)       PULL_ARGS+=(--rebase);;
+            origin)       ORIGIN=YES;;
+        esac
+    done
+    GIT+=(git)
+}
+
+
+git_update_root()
+(
+    cd "${WSH_WORKSPACE_ROOT}"
+    if [ -n "$(git remote show)" ]
     then
-        pushd "${WSH_WORKSPACE_ROOT}" > /dev/null
-        if [ -n "$(git remote show)" ]
+        wsh_echo "Processing workspace root ${WSH_WORKSPACE_ROOT}"
+        git fetch
+
+        ROOT_VERSION=""
+        if git_prefer_version origin
         then
-            wsh_echo "Processing workspace root ${WSH_WORKSPACE_ROOT}"
-            git fetch
+            wsh_echo "Preferencing version '${WSH_TARGET_VERSION}' for workspace root"
+            ROOT_VERSION="${WSH_TARGET_VERSION}"
+        fi
 
-            ROOT_VERSION=""
-            if [ -n "${WSH_PREFER_VERSION}" ]
+        if git diff --quiet > /dev/null && git diff --cached --quiet > /dev/null
+        then
+            if [ -n "${ROOT_VERSION}" ]
             then
-                if git ls-remote --exit-code origin "${WSH_PREFER_VERSION}" > /dev/null 2>&1
-                then
-                    wsh_echo "Preferencing version '${WSH_PREFER_VERSION}' for workspace root"
-                    ROOT_VERSION="${WSH_PREFER_VERSION}"
-                    touch "${WSH_CACHE_DIR}/prefer_version_matched"
-                fi
+                git checkout "${ROOT_VERSION}" || true
             fi
-
-            if git diff --exit-code > /dev/null && git diff --cached --exit-code > /dev/null
+            # if we are on a branch make sure that it is updated
+            if [ -n "$(git branch --show-current)" ]
             then
-                if [ -n "${ROOT_VERSION}" ]
-                then
-                    git checkout "${ROOT_VERSION}" || true
-                fi
-                # if we are on a branch make sure that it is updated
-                if [ -n "$(git branch --show-current)" ]
-                then
-                    PULL_ENV=(env)
-                    PULL_ARGS=()
-                    for POLICY in "${POLICIES[@]}";
-                    do
-                        case ${POLICY} in
-                            rebase) PULL_ARGS+=(--rebase);;
-                            nolfs)  PULL_ENV+=("GIT_LFS_SKIP_SMUDGE=1");;
-                        esac
-                    done
-                    # do not fail, e.g., the branch might be deleted from git remote
-                    "${PULL_ENV[@]}" git pull "${PULL_ARGS[@]}" || true
-                fi
+                git_policy_setup
+                # do not fail, e.g., the branch might be deleted from git remote
+                "${GIT[@]}" pull "${PULL_ARGS[@]}" || true
             fi
         fi
-        popd > /dev/null
     fi
+)
+
+git_features()
+{
+    if [ -z "${WSH_GIT_FEATURES}" ]
+    then
+        local GIT_VERSION_STRING
+        local GIT_MAJOR
+        local GIT_MINOR
+
+        WSH_GIT_FEATURES="none"
+        GIT_VERSION_STRING=$(git version)
+        if [[ "${GIT_VERSION_STRING}" =~ ([0-9]+)\.([0-9]+)\.[0-9]+ ]]
+        then
+            GIT_MAJOR=$((10#${BASH_REMATCH[1]}))
+            GIT_MINOR=$((10#${BASH_REMATCH[2]}))
+            if (( GIT_MAJOR > 2 || (GIT_MAJOR == 2 && GIT_MINOR >= 25) ))
+            then
+                WSH_GIT_FEATURES="sparse"
+            fi
+        fi
+        export WSH_GIT_FEATURES
+    fi
+}
+
+git_prefer_version()
+{
+    test -n "${WSH_TARGET_VERSION}" && git ls-remote --exit-code "$1" "${WSH_TARGET_VERSION}" > /dev/null 2>&1
 }
 
 git_scrape()
@@ -230,16 +277,16 @@ git_scrape()
         wsh_echo "Processing ${REPO_DIR}"
         ABSOLUTE_REPO_DIR="${SCRAPE_ROOT}/${REPO_DIR}"
         pushd "${ABSOLUTE_REPO_DIR}" > /dev/null
-        REPO_URL=$(git remote get-url origin | tr -d '\n' || true)
+        REPO_URL=$(git remote get-url origin || true)
 
         if [ "${REPO_URL}" == "" ]
         then
             REPO_URL=$(pwd)
         fi
 
-        REPO_VERSION=$(git branch --show-current | tr -d '\n')
-        REPO_VERSION=${REPO_VERSION:-"$(git describe --tags | tr -d '\n')"}
-        REPO_VERSION=${REPO_VERSION:-"$(git rev-parse --verify HEAD | tr -d '\n')"}
+        REPO_VERSION=$(git branch --show-current)
+        REPO_VERSION=${REPO_VERSION:-"$(git describe --tags)"}
+        REPO_VERSION=${REPO_VERSION:-"$(git rev-parse --verify HEAD)"}
 
         popd > /dev/null
 
@@ -280,18 +327,7 @@ git_clone()
     VERSION=$3
     DIR=$4
 
-    GIT=(env)
-    for POLICY in "${POLICIES[@]}";
-    do
-        case ${POLICY} in
-            # --no-tags -- we need tags
-            # --single-branch -- implied by --depth
-            shallow)      CLONE_ARGS+=(--depth 1 --shallow-submodules);;
-            nolfs)        GIT+=("GIT_LFS_SKIP_SMUDGE=1");;
-            nosubmodules) SUBMODULES=NO;;
-        esac
-    done
-    GIT+=("git")
+    git_policy_setup
 
     if [ "${SUBMODULES}" != "NO" ]
     then
@@ -371,7 +407,7 @@ dir_git_status()
     then
         cd "${REPO_DIR}"
         REPO_VERSION_HASH=$(git rev-parse --verify "${REPO_VERSION}^{commit}" 2> /dev/null || echo -n "-")
-        GIT_ACTUAL_VERSION=$(git describe --dirty --broken --all --long --always | tr -d '\n' || echo -n "-")
+        GIT_ACTUAL_VERSION=$(git describe --dirty --broken --all --long --always || echo -n "-")
         GIT_ACTUAL_HASH=$(dir_git_get_hash || echo -n "-")
     fi
 
@@ -395,18 +431,18 @@ dir_git_status()
         FLAGS+=" "
     fi
 
-    echo "${NAME}|${REPO_VERSION}|${GIT_ACTUAL_VERSION}|${FLAGS}|${REPO_URL}"
+    echo "${NAME}|${FLAGS}|${REPO_VERSION}|${GIT_ACTUAL_VERSION}|${REPO_URL}"
 }
 
 
 dir_git()
-{
+(
     wsh_echo "Performing '$1' on '$2'"
     NAME="$2"
     REPO_DIR="${WSH_WORKSPACE_ROOT}$2"
     dir_git_assert "${REPO_DIR}"
 
-    pushd "${REPO_DIR}" > /dev/null
+    cd "${REPO_DIR}"
     case $1 in
         unshallow)
             if git fetch --unshallow
@@ -421,56 +457,32 @@ dir_git()
             ;;
         prune)  git remote | xargs --no-run-if-empty -I {} git remote prune {};;
     esac
-    popd > /dev/null
-}
+)
 
-
-prefer_version()
-{
-    if [ -n "${WSH_PREFER_VERSION}" ]
-    then
-        if git ls-remote --exit-code "${REPO_URL}" "${WSH_PREFER_VERSION}" > /dev/null 2>&1
-        then
-            wsh_echo "Preferencing version '${WSH_PREFER_VERSION}' over '${REPO_VERSION}' for '${NAME}'"
-            REPO_VERSION="${WSH_PREFER_VERSION}"
-            touch "${WSH_CACHE_DIR}/prefer_version_matched"
-        fi
-    fi
-}
 
 dir_git_update()
-{
+(
     NAME=$1
     REPO_DIR="${WSH_WORKSPACE_ROOT}$1"
     REPO_URL="$2"
     REPO_VERSION="$3"
+    UNMODIFIED_CLEAN=NO
 
-    prefer_version
+    if git_prefer_version "${REPO_URL}"
+    then
+        wsh_echo "Preferencing version '${WSH_TARGET_VERSION}' over '${REPO_VERSION}' for '${NAME}'"
+        REPO_VERSION="${WSH_TARGET_VERSION}"
+    fi
 
     mkdir -p "${REPO_DIR}"
 
     wsh_echo "updating '$1'."
 
-    pushd "${REPO_DIR}" > /dev/null
-    IFS=',' read -ra POLICIES <<< "${WSH_COMMAND_POLICY}"
-
-    GIT=(env)
-    PULL_ARGS=()
-    for POLICY in "${POLICIES[@]}";
-    do
-        case ${POLICY} in
-            unmodified)   UNMODIFIED=YES;;
-            nosubmodules) SUBMODULES=NO;;
-            nolfs)        GIT+=("GIT_LFS_SKIP_SMUDGE=1");;
-            rebase)       PULL_ARGS+=(--rebase);;
-            origin)       ORIGIN=YES;;
-        esac
-    done
-    GIT+=("git")
+    cd "${REPO_DIR}"
+    git_policy_setup
 
     SPARSE=NO
-    IFS='.' read -ra GIT_VERSION <<< "$(git version | grep -o '[0-9]*\.[0-9]*\.[0-9]')"
-    if [ "${GIT_VERSION[0]}" -ge 2 ] || { [ "${GIT_VERSION[0]}" -eq 2 ] && [ "${GIT_VERSION[1]}" -ge 25 ]; }
+    if [[ " ${WSH_GIT_FEATURES} " == *" sparse "* ]]
     then
         SPARSE_PATHS=()
         readarray -t SPARSE_PATHS <<< "$("${WSH_WORKSPACE_TYPE}_${WSH_YAML_TOOL}_sparse" "${NAME}" "${WSH_REPOLISTS[0]}")" || true
@@ -517,16 +529,16 @@ dir_git_update()
                 if [ "${REPO_VERSION_HASH}" != "${GIT_ACTUAL_HASH}" ] || dir_git_uncommitted;
                 then
                     wsh_echo "Skipping modified '${REPO_DIR}'."
-                    popd > /dev/null
                     return;
                 fi
+                UNMODIFIED_CLEAN=YES
             fi
         fi
 
         "${GIT[@]}" fetch
-        if git diff --exit-code > /dev/null && git diff --cached --exit-code > /dev/null
+        if [ "${UNMODIFIED_CLEAN}" = "YES" ] || git rev-parse --verify --quiet HEAD > /dev/null; # if no commits do nothing
         then
-            if [[ $(git branch -a | wc -l) -ne 0 ]]; # if no branches do nothing
+            if [ "${UNMODIFIED_CLEAN}" = "YES" ] || { git diff --quiet > /dev/null && git diff --cached --quiet > /dev/null; }
             then
                 if [ "${REPO_VERSION}" != '-' ]
                 then
@@ -545,7 +557,34 @@ dir_git_update()
             fi
         fi
     fi
-    popd > /dev/null
+)
+
+dir_git_is_target_version()
+{
+    local REPO_DIR="$1"
+    local CURRENT_BRANCH
+    local TARGET_HASH
+    local CURRENT_HASH
+
+    test -d "${REPO_DIR}/.git" || return 1
+
+    CURRENT_HASH=$(git -C "${REPO_DIR}" rev-parse --verify --quiet HEAD 2> /dev/null) || return 2
+    CURRENT_BRANCH=$(git -C "${REPO_DIR}" branch --show-current 2> /dev/null || true)
+    if [ "${CURRENT_BRANCH}" != "${WSH_TARGET_VERSION}" ]
+    then
+        TARGET_HASH=$(git -C "${REPO_DIR}" rev-parse --verify --quiet "${WSH_TARGET_VERSION}^{commit}" 2> /dev/null) || return 3
+        test "${TARGET_HASH}" = "${CURRENT_HASH}" || return 4
+    fi
+    printf '%s\n' "${REPO_DIR}"
+}
+
+dir_git_mark_target_version()
+{
+    local NAME
+    for NAME in "$@"
+    do
+        dir_git_is_target_version "${WSH_WORKSPACE_ROOT}${NAME}" || true
+    done
 }
 
 dir_git_merge()
@@ -591,7 +630,7 @@ dir_git_clean()
 
 
 dir_git_push()
-{
+(
     NAME="$1"
     REPO_DIR="${WSH_WORKSPACE_ROOT}$1"
     REPO_URL="$2"
@@ -599,7 +638,7 @@ dir_git_push()
 
     dir_git_assert "${REPO_DIR}"
 
-    pushd "${REPO_DIR}" > /dev/null
+    cd "${REPO_DIR}"
     PUSH_DO=YES
     IFS=',' read -ra POLICIES <<< "${WSH_COMMAND_POLICY}"
     for POLICY in "${POLICIES[@]}"
@@ -637,7 +676,47 @@ dir_git_push()
             git push
         fi
     fi
-    popd > /dev/null
+)
+
+
+dir_git_largest_tag()
+{
+    # Prints the largest X.Y.Z tag in the current git repository, or empty
+    # string if no version-like tags exist
+    if [ ! -d "./.git" ]
+    then
+        return 0
+    fi
+    local TAG_PREFIX="${1-${WSH_VERSION_PREFIX:-}}"
+    local TAG VERSION
+    local -a VERSIONS=()
+    while IFS= read -r TAG
+    do
+        VERSION="${TAG}"
+        if [ -n "${TAG_PREFIX}" ]
+        then
+            case "${TAG}" in
+                "${TAG_PREFIX}"*) VERSION="${TAG#"${TAG_PREFIX}"}";;
+                *) continue;;
+            esac
+        fi
+        [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+        VERSIONS+=("${VERSION}")
+    done < <(git tag -l 2>/dev/null)
+    [ ${#VERSIONS[@]} -gt 0 ] || return 0
+    printf '%s\n' "${VERSIONS[@]}" | sort -V -r | head -n 1
+}
+
+dir_git_changelog_log()
+{
+    # Outputs newline-terminated fields per commit:
+    #   <short-hash>\n<author>\n<first line of commit message>\n
+    # $1 = lower bound (exclusive) or empty (unbounded)
+    # $2 = upper bound (inclusive) or empty (unbounded)
+    local RANGE_ARGS=()
+    [ -z "$1$2" ] || RANGE_ARGS=("${1:+$1..}$2")
+
+    git log --no-merges --format=$'%h\n%aN\n%s\n' "${RANGE_ARGS[@]}"
 }
 
 
@@ -648,8 +727,8 @@ status()
     DATA=$(
         if [ "${WSH_QUIET}" = "NO" ]
         then
-            echo "name|version|actual version|HM|repository";
-            echo "----|-------|--------------|--|----------";
+            echo "name|HM|version|actual version|repository";
+            echo "----|--|-------|--------------|----------";
         fi
         wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}") | while read -r -a tuple; do "dir_${SOURCE_TYPE}_status" "${tuple[@]}"; done | "${WSH_SORT_COMMAND}"
     )
@@ -674,24 +753,28 @@ status()
         echo "Total repositories: $((${#ROWS[@]} - 2))"
     fi
 
+    if [ "${WSH_WRAP}" = "NO" ] && [ -t 1 ]
+    then
+        printf '\033[?7l'
+    fi
+
     for ROW in "${ROWS[@]}"
     do
         IFS='|' read -ra COLS <<< "${ROW}"
-        # use ${COLUMNS} to crop?
         # shellcheck disable=SC2059
         printf "${FORMAT_STRING} %s\n" "${COLS[@]}"
     done
 
+    if [ "${WSH_WRAP}" = "NO" ] && [ -t 1 ]
+    then
+        printf '\033[?7h'
+    fi
+
     if [ "${WSH_QUIET}" = "NO" ]
     then
         WSH_COMMAND_POLICY=show
-        scrape "${SOURCE_TYPE}" "${WSH_WORKSPACE_ROOT}"
+        "${SOURCE_TYPE}_scrape" "${WSH_WORKSPACE_ROOT}"
     fi
-}
-
-scrape()
-{
-    "$1_scrape" "${@:2}"
 }
 
 initialize_yaml_tool()
@@ -706,23 +789,14 @@ initialize_yaml_tool()
     for YAML_TOOL in "${YAML_TOOL_LIST[@]}"
     do
         WSH_YAML_TOOL="${YAML_TOOL}"
-        if command -v "${WSH_YAML_BINARY}" > /dev/null
-        then
-            break
-        fi
-
-        WSH_YAML_BINARY="${YAML_TOOL}"
-        if command -v "${WSH_YAML_BINARY}" > /dev/null
-        then
-            break
-        fi
-
-        WSH_YAML_BINARY="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )/${YAML_TOOL}"
-        if command -v "${WSH_YAML_BINARY}" > /dev/null
-        then
-            break
-        fi
-
+        for CANDIDATE in "${WSH_YAML_BINARY}" "${YAML_TOOL}" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/${YAML_TOOL}"
+        do
+            if command -v "${CANDIDATE}" > /dev/null
+            then
+                WSH_YAML_BINARY="${CANDIDATE}"
+                break 2
+            fi
+        done
         WSH_YAML_TOOL=""
     done
 
@@ -828,12 +902,6 @@ check_workspace()
     WSH_CACHE_DIR=${WSH_CACHE_DIR:-"${WSH_WORKSPACE_ROOT}/.wshandler"}
     WSH_BACKUP_FILE="${WSH_CACHE_DIR}/repolist.back"
 
-    if [ -n "${WSH_PREFER_VERSION}" ]
-    then
-        rm -f "${WSH_CACHE_DIR}/prefer_version_matched"
-        mkdir -p "${WSH_CACHE_DIR}"
-    fi
-
     test -d "${WSH_WORKSPACE_ROOT}" || (wsh_echo "'${WSH_WORKSPACE_ROOT}' does not exist" && false)
 
     WSHANDLER=("$(realpath "${BASH_SOURCE[0]}")" -l "${WSH_REPOLIST}" -y "${WSH_YAML_TOOL}" -Y "${WSH_YAML_BINARY}" -r "${WSH_WORKSPACE_ROOT}" -c "${WSH_CACHE_DIR}" -t "${WSH_WORKSPACE_TYPE}" -p "${WSH_COMMAND_POLICY}")
@@ -841,9 +909,9 @@ check_workspace()
     then
         WSHANDLER+=("${WSH_KEEP_GOING}")
     fi
-    if [ -n "${WSH_PREFER_VERSION}" ]
+    if [ -n "${WSH_TARGET_VERSION}" ]
     then
-        WSHANDLER+=("-P" "${WSH_PREFER_VERSION}")
+        WSHANDLER+=("-P" "${WSH_TARGET_VERSION}")
     fi
     if [ ${#WSH_SED[@]} -gt 0 ]
     then
@@ -859,17 +927,6 @@ backup()
 {
     mkdir -p "${WSH_CACHE_DIR}"
     cp "${WSH_REPOLIST}" "${WSH_BACKUP_FILE}"
-}
-
-
-execute_command()
-{
-    for SOURCE_TYPE in ${WSH_SOURCE_TYPES}
-    do
-        wsh_echo ">>> $1: ${SOURCE_TYPE} sources ---"
-        "$1" "${SOURCE_TYPE}" "${@:2}"
-        wsh_echo "<<< $1: ${SOURCE_TYPE} sources ---"
-    done
 }
 
 
@@ -1194,17 +1251,18 @@ execute_branch()
 
 execute_commit()
 {
-    execute_foreach git "((git status --porcelain | grep . > /dev/null) && git commit -a -m '${1}') || true"
+    local MSG="${1//\'/\'\\\'\'}"
+    execute_foreach git "((git status --porcelain | grep . > /dev/null) && git commit -a -m '${MSG}') || true"
 }
 
 execute_clone()
 {
     CLONE_VERSION="$3"
 
-    if [ -n "${WSH_PREFER_VERSION}" ] && git ls-remote --exit-code "$2" "${WSH_PREFER_VERSION}" > /dev/null 2>&1
+    if "$1_prefer_version" "$2"
     then
-        wsh_echo "Preferencing version '${WSH_PREFER_VERSION}' over '${CLONE_VERSION}' for workspace root"
-        CLONE_VERSION="${WSH_PREFER_VERSION}"
+        wsh_echo "Preferencing version '${WSH_TARGET_VERSION}' over '${CLONE_VERSION}' for workspace root"
+        CLONE_VERSION="${WSH_TARGET_VERSION}"
     fi
 
     "$1_clone" "NO" "$2" "${CLONE_VERSION}" "${WSH_WORKSPACE_ROOT}"
@@ -1234,8 +1292,29 @@ execute_init()
     fi
 }
 
+check_target_version_checked_out()
+{
+    local SOURCE_TYPE="$1"
+    local MATCHES
+
+    if [ ${#WSH_NAME_PATTERNS[@]} -eq 0 ] && "dir_${SOURCE_TYPE}_is_target_version" "${WSH_WORKSPACE_ROOT}" > /dev/null
+    then
+        return 0
+    fi
+
+    if MATCHES=$(wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}") \
+        | cut -f 1 -d ' ' | "${WSH_XARGS[@]}" -n 3 "${WSHANDLER[@]}" "dir_${SOURCE_TYPE}_mark_target_version")
+    then
+        test -n "${MATCHES}"
+    else
+        return 5
+    fi
+}
+
 execute_selective_command()
 {
+    local TARGET_VERSION_MATCHED=NO
+
     COMMAND_NAME="$1"
     WSH_NAME_PATTERNS=("${@:2}")
     # strip trailing slashes
@@ -1245,24 +1324,93 @@ execute_selective_command()
 
     if [ "${COMMAND_NAME}" == "update" ] && [ ${#WSH_NAME_PATTERNS[@]} -eq 0 ]
     then
-        update_root
+        if [ -d "${WSH_WORKSPACE_ROOT}/.git" ]
+        then
+            git_update_root
+        fi
     fi
 
     for SOURCE_TYPE in ${WSH_SOURCE_TYPES}
     do
         case ${COMMAND_NAME} in
-            clean|update|push)
+            update)
+                REPO_TUPLES=$(wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}"))
+                if [ -n "${REPO_TUPLES}" ]
+                then
+                    "${SOURCE_TYPE}_features"
+                    printf '%s\n' "${REPO_TUPLES}" | "${WSH_XARGS[@]}" -n 3 "${WSHANDLER[@]}" "dir_${SOURCE_TYPE}_${COMMAND_NAME}"
+                fi
+                if [ "${TARGET_VERSION_MATCHED}" = "NO" ] && [ -n "${WSH_TARGET_VERSION}" ] \
+                    && check_target_version_checked_out "${SOURCE_TYPE}"
+                then
+                    TARGET_VERSION_MATCHED=YES
+                fi
+                ;;
+            clean|push)
                 wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}") \
-                    | "${WSH_XARGS[@]}" -n 3 "${WSHANDLER[@]}" "dir_${SOURCE_TYPE}_${COMMAND_NAME}";;
+                    | "${WSH_XARGS[@]}" -n 3 "${WSHANDLER[@]}" "dir_${SOURCE_TYPE}_${COMMAND_NAME}"
+                ;;
             *)
                 wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}") \
                     | "${WSH_XARGS[@]}" -n 3 "${WSHANDLER[@]}" "dir_${SOURCE_TYPE}" "${COMMAND_NAME}";;
         esac
     done
 
-    if [ "${COMMAND_NAME}" == "update" ] && [ -n "${WSH_PREFER_VERSION}" ] && [ ! -f "${WSH_CACHE_DIR}/prefer_version_matched" ]
+    if [ "${COMMAND_NAME}" == "update" ] && [ -n "${WSH_TARGET_VERSION}" ] && [ "${TARGET_VERSION_MATCHED}" = "NO" ]
     then
-        wsh_exit 62 "No repository matched prefer-version '${WSH_PREFER_VERSION}'"
+        wsh_exit 62 "No repository checked out prefer-version '${WSH_TARGET_VERSION}'"
+    fi
+}
+
+execute_per_repo_command()
+{
+    local COMMAND_NAME="$1"
+    shift
+
+    WSH_NAME_PATTERNS=("${WSH_NAME_PATTERNS[@]%/}")
+
+    if [ "${WSH_UNMANAGED}" = "YES" ]
+    then
+        if [ ${#WSH_NAME_PATTERNS[@]} -eq 0 ]
+        then
+            wsh_exit 90 "At least one directory is required with --unmanaged"
+        fi
+        local DIR
+        for DIR in "${WSH_NAME_PATTERNS[@]}"
+        do
+            if [ ! -d "${DIR}" ]
+            then
+                wsh_exit 90 "Directory '${DIR}' does not exist"
+            fi
+            wsh_echo "Processing '${DIR}'"
+            dir_"${COMMAND_NAME}"_per_repo "${DIR}" "$@"
+        done
+        return
+    fi
+
+    check_workspace "${COMMAND_NAME}"
+
+    local MATCHED=NO
+    local SOURCE_TYPE
+    for SOURCE_TYPE in ${WSH_SOURCE_TYPES}
+    do
+        local REPO_NAME REPO_URL REPO_VERSION
+        while read -r REPO_NAME REPO_URL REPO_VERSION
+        do
+            local REPO_DIR="${WSH_WORKSPACE_ROOT%/}/${REPO_NAME}"
+            if [ ! -d "${REPO_DIR}" ]
+            then
+                wsh_exit 90 "Repository directory '${REPO_DIR}' does not exist"
+            fi
+            wsh_echo "Processing '${REPO_NAME}'"
+            dir_"${COMMAND_NAME}"_per_repo "${REPO_DIR}" "$@"
+            MATCHED=YES
+        done < <(wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}"))
+    done
+
+    if [ ${#WSH_NAME_PATTERNS[@]} -gt 0 ] && [ "${MATCHED}" = "NO" ]
+    then
+        wsh_exit 90 "No repository matched pattern(s): ${WSH_NAME_PATTERNS[*]}"
     fi
 }
 
@@ -1317,15 +1465,141 @@ set_version()
 }
 
 
-version_number_bump()
+version_number()
 {
-    local VERSION="$1"
-    local POLICY="$2"
+    case "$1:$(basename "$2")" in
+        read:CMakeLists.txt)
+            tr '\n' ' ' < "$2" 2>/dev/null \
+                | sed -E -n 's/.*project[[:space:]]*\([^)]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n 1;;
+        write:CMakeLists.txt)
+            # Loads the entire file into the pattern space so that multi-line project()
+            # commands are handled correctly; sed -i alone processes one line at a time
+            # and cannot match patterns spanning multiple lines.
+            sed -i -E -e ':a' -e '$!N;$!ba' \
+                -e "s/(project[[:space:]]*\([^)]*VERSION[[:space:]]+)[0-9]+\.[0-9]+\.[0-9]+/\1$3/" "$2";;
+        read:package.xml)
+            sed -E -n 's/.*<version[^>]*>([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$2" 2>/dev/null | head -n 1;;
+        write:package.xml)
+            sed -i -E "s|(<version[^>]*>)[0-9]+\.[0-9]+\.[0-9]+(</version>)|\1$3\2|" "$2";;
+        read:pyproject.toml)
+            sed -E -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*["'"'"']([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' \
+                "$2" 2>/dev/null | head -n 1;;
+        write:pyproject.toml)
+            sed -i -E "s/^(\s*version\s*=\s*[\"'])[0-9]+\.[0-9]+\.[0-9]+/\1$3/" "$2";;
+        read:vcpkg.json)
+            sed -E -n 's/.*"version"[[:space:]]*:[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' "$2" 2>/dev/null | head -n 1;;
+        write:vcpkg.json)
+            sed -i -E "s/(\"version\"[[:space:]]*:[[:space:]]*\")[0-9]+\.[0-9]+\.[0-9]+/\1$3/" "$2";;
+    esac
+}
 
+version_tag_validate()
+{
+    local TAG_NAME="$1"
+    git check-ref-format "refs/tags/${TAG_NAME}" > /dev/null 2>&1 \
+        || wsh_exit 94 "Invalid tag name '${TAG_NAME}'"
+}
+
+version_tag_create()
+{
+    local TAG_NAME="$1"
+    local HEAD_COMMIT
+    HEAD_COMMIT=$(git rev-parse --verify HEAD)
+    git update-ref --stdin <<EOF
+create refs/tags/${TAG_NAME} ${HEAD_COMMIT}
+EOF
+}
+
+dir_version_number_per_repo()
+(
+    cd "$(realpath "$1")"
+
+    local BUMP_POLICY="$2"
+    local DO_TAG="$3"
+    local TARGET_VERSION="$4"
+    local TAG_NAME
+    local -a VERSION_NUMBER_FILES
+    local VERSION_NUMBER_CURRENT
+    local FILE
+
+    version_number_compute "${BUMP_POLICY}"
+    case "${BUMP_POLICY}" in
+        bump_*)
+            TARGET_VERSION=$(version_number_target "${BUMP_POLICY}" "${VERSION_NUMBER_CURRENT}")
+            ;;
+    esac
+    TAG_NAME="${WSH_VERSION_PREFIX}${TARGET_VERSION}"
+    if [ "${DO_TAG}" = "YES" ]
+    then
+        version_tag_validate "${TAG_NAME}"
+    fi
+
+    case "${BUMP_POLICY}" in
+        set)
+            if [ ${#VERSION_NUMBER_FILES[@]} -eq 0 ] \
+                || [ "${VERSION_NUMBER_CURRENT}" = "${TARGET_VERSION}" ]
+            then
+                if [ "${DO_TAG}" = "YES" ]
+                then
+                    dir_git_assert "./"
+                    if git show-ref --verify --quiet "refs/tags/${TAG_NAME}"
+                    then
+                        wsh_echo "Skipping tag: tag '${TAG_NAME}' already exists"
+                    else
+                        version_tag_create "${TAG_NAME}" || wsh_exit 89 "Failed to create tag '${TAG_NAME}'"
+                        wsh_echo "Created tag '${TAG_NAME}'"
+                    fi
+                fi
+                return 0
+            fi
+            ;;
+        bump_*)
+            if [ ${#VERSION_NUMBER_FILES[@]} -eq 0 ]
+            then
+                if [ "${DO_TAG}" = "YES" ]
+                then
+                    dir_git_assert "./"
+                    version_tag_create "${TAG_NAME}" || wsh_exit 89 "Failed to create tag '${TAG_NAME}'"
+                    wsh_echo "Created tag '${TAG_NAME}'"
+                fi
+                return 0
+            fi
+            ;;
+    esac
+
+    # Update files
+    for FILE in "${VERSION_NUMBER_FILES[@]}"
+    do
+        wsh_echo "Updating ${FILE} to '${TARGET_VERSION}'"
+        version_number write "${FILE}" "${TARGET_VERSION}" \
+            || wsh_exit 81 "Failed to update version in '${FILE}'"
+    done
+
+    # Tag: commit changes and create a git tag
+    if [ "${DO_TAG}" = "YES" ]
+    then
+        dir_git_assert "./"
+
+        # git add, commit, tag
+        for FILE in "${VERSION_NUMBER_FILES[@]}"
+        do
+            git add "${FILE}" 2>/dev/null || true
+        done
+        git commit -m "Bump version to ${TARGET_VERSION}" || wsh_exit 88 "Failed to commit version changes"
+        version_tag_create "${TAG_NAME}" || wsh_exit 89 "Failed to create tag '${TAG_NAME}'"
+
+        wsh_echo "Created tag '${TAG_NAME}'"
+    fi
+)
+
+version_number_target()
+{
+    local BUMP_POLICY="$1"
+    local CURRENT_VERSION="$2"
     local MAJOR MINOR PATCH
-    IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION}"
 
-    case "${POLICY}" in
+    IFS='.' read -r MAJOR MINOR PATCH <<< "${CURRENT_VERSION}"
+    case "${BUMP_POLICY}" in
         bump_major)
             echo "$((MAJOR + 1)).0.0";;
         bump_minor)
@@ -1335,55 +1609,17 @@ version_number_bump()
     esac
 }
 
-version_number_write()
+version_number_compute()
 {
-    case "$(basename "$1")" in
-        "CMakeLists.txt")
-            # Loads the entire file into the pattern space so that multi-line project()
-            # commands are handled correctly; sed -i alone processes one line at a time
-            # and cannot match patterns spanning multiple lines.
-            sed -i -E -e ':a' -e '$!N;$!ba' \
-                -e "s/(project[[:space:]]*\([^)]*VERSION[[:space:]]+)[0-9]+\.[0-9]+\.[0-9]+/\1$2/" "$1";;
-        "package.xml")
-            sed -i -E "s|(<version[^>]*>)[0-9]+\.[0-9]+\.[0-9]+(</version>)|\1$2\2|" "$1";;
-        "pyproject.toml")
-            sed -i -E "s/^(\s*version\s*=\s*[\"'])[0-9]+\.[0-9]+\.[0-9]+/\1$2/" "$1";;
-        "vcpkg.json")
-            sed -i -E "s/(\"version\"[[:space:]]*:[[:space:]]*\")[0-9]+\.[0-9]+\.[0-9]+/\1$2/" "$1";;
-    esac
-}
-
-version_number_read()
-{
-    case "$(basename "$1")" in
-        "CMakeLists.txt")
-            tr '\n' ' ' < "$1" 2>/dev/null \
-                | sed -E -n 's/.*project[[:space:]]*\([^)]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n 1;;
-        "package.xml")
-            sed -E -n 's/.*<version[^>]*>([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$1" 2>/dev/null | head -n 1;;
-        "pyproject.toml")
-            sed -E -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*["'"'"']([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' \
-                "$1" 2>/dev/null | head -n 1;;
-        "vcpkg.json")
-            sed -E -n 's/.*"version"[[:space:]]*:[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' "$1" 2>/dev/null | head -n 1;;
-    esac
-}
-
-version_number_process_dir()
-{
-    pushd "$1" > /dev/null
-
-    local BUMP_POLICY="$2"
-    local DO_TAG="$3"
-    local TARGET_VERSION="$4"
-
-    local CURRENT_VERSION
-    local -a FILES=()
+    VERSION_NUMBER_FILES=()
+    VERSION_NUMBER_CURRENT=""
+    local CURRENT_VERSION=""
     local -a PROCESS_DIRS=()
+    local BUMP_POLICY="$1"
+    local DIR NAME PDIR SOURCE_TYPE
 
     # Find version files at arbitrary depth; once a directory containing
     # version files is found, its subdirectories are excluded.
-
     local FOUND_PATHS
     # shellcheck disable=SC2046
     FOUND_PATHS=$(find "./" -type f \( -name "${WSH_VERSION_FILES[0]}" \
@@ -1391,7 +1627,10 @@ version_number_process_dir()
         2>/dev/null | xargs -0 --no-run-if-empty -I {} realpath -z "{}" | xargs -0 -I {} dirname "{}" | sort -u)
 
     local -a ALL_DIRS=()
-    readarray -t ALL_DIRS <<< "${FOUND_PATHS}"
+    if [ -n "${FOUND_PATHS}" ]
+    then
+        readarray -t ALL_DIRS <<< "${FOUND_PATHS}"
+    fi
     for DIR in "${ALL_DIRS[@]}"
     do
         for PDIR in "${PROCESS_DIRS[@]}"
@@ -1407,7 +1646,8 @@ version_number_process_dir()
             then
                 continue;
             fi
-            FILE_VERSION=$(version_number_read "${FILE}" || true)
+            local FILE_VERSION
+            FILE_VERSION=$(version_number read "${FILE}" || true)
             if [ -z "${CURRENT_VERSION}" ]
             then
                 CURRENT_VERSION="${FILE_VERSION}"
@@ -1423,60 +1663,72 @@ version_number_process_dir()
                     CURRENT_VERSION="force_apply_set_policy"
                 fi
             fi
-            FILES+=("${FILE}")
+            VERSION_NUMBER_FILES+=("${FILE}")
         done
         PROCESS_DIRS+=("${DIR%/}")
     done
 
-    # Skip silently if no version files with readable versions were found
-    if [ ${#FILES[@]} -eq 0 ]
+    # Verify against the largest tag, unless the 'set' policy is supplying an
+    # explicit override that must win over any disagreement with file versions.
+    if [ "${CURRENT_VERSION}" != "force_apply_set_policy" ] && [ "${BUMP_POLICY}" != "set" ]
     then
-        return 0
-    fi
-
-    if [ "${BUMP_POLICY}" != "set" ]
-    then
-        TARGET_VERSION=$(version_number_bump "${CURRENT_VERSION}" "${BUMP_POLICY}")
-    fi
-
-    # Update files
-    if [ "${CURRENT_VERSION}" != "${TARGET_VERSION}" ]
-    then
-        for FILE in "${FILES[@]}"
+        local TAG_VERSION=""
+        for SOURCE_TYPE in ${WSH_SOURCE_TYPES}
         do
-            wsh_echo "Updating ${FILE}: '${CURRENT_VERSION}' -> '${TARGET_VERSION}'"
-            version_number_write "${FILE}" "${TARGET_VERSION}" \
-                || wsh_exit 81 "Failed to update version in '${FILE}'"
+            TAG_VERSION=$("dir_${SOURCE_TYPE}_largest_tag" "${WSH_VERSION_PREFIX}" || true)
+            [ -n "${TAG_VERSION}" ] && break
         done
-
-        # Tag: commit changes and create a git tag
-        if [ "${DO_TAG}" = "YES" ]
+        if [ -z "${CURRENT_VERSION}" ]
         then
-            dir_git_assert "./"
-
-            # git add, commit, tag
-            for FILE in "${FILES[@]}"
-            do
-                git add "${FILE}" 2>/dev/null || true
-            done
-            git commit -m "Bump version to ${TARGET_VERSION}" || wsh_exit 88 "Failed to commit version changes"
-            git tag "${TARGET_VERSION}" || wsh_exit 89 "Failed to create tag '${TARGET_VERSION}'"
-
-            wsh_echo "Created tag '${TARGET_VERSION}'"
+            if [ -z "${TAG_VERSION}" ]
+            then
+                wsh_exit 87 "No version found in version files or tags"
+            fi
+            CURRENT_VERSION="${TAG_VERSION}"
+        else
+            if [ -n "${TAG_VERSION}" ] && [ "${CURRENT_VERSION}" != "${TAG_VERSION}" ]
+            then
+                wsh_exit 93 "Version mismatch between file '${CURRENT_VERSION}' and tag '${TAG_VERSION}'"
+            fi
         fi
-    elif [ "${DO_TAG}" = "YES" ]
-    then
-        wsh_echo "Skipping tag: version already at '${TARGET_VERSION}'"
     fi
 
-    popd > /dev/null
+    VERSION_NUMBER_CURRENT="${CURRENT_VERSION}"
 }
 
-execute_version_number()
+wsh_normalize_version()
 {
-    # Parse policies from WSH_COMMAND_POLICY (comma-separated)
+    local INPUT="$1"
+    if ! [[ "${INPUT}" =~ ^([^0-9]*)([0-9]+(\.[0-9]+){0,2})([-_+].*)?$ ]]
+    then
+        wsh_exit 92 "Invalid version format '${INPUT}' (expected [<PREFIX>]X[.Y[.Z]][-<SUFFIX>])" >&2
+    fi
+    local REST="${BASH_REMATCH[2]}"
+    local PARTS
+    IFS='.' read -ra PARTS <<< "${REST}"
+    while [ "${#PARTS[@]}" -lt 3 ]
+    do
+        PARTS+=(0)
+    done
+    echo "${PARTS[0]}.${PARTS[1]}.${PARTS[2]}"
+}
+
+execute_version_update()
+{
+    local COMMAND_NAME="$1"
+    shift
+
     local BUMP_POLICY="set"
     local DO_TAG=NO
+    if [ "${COMMAND_NAME}" = "release" ]
+    then
+        DO_TAG=YES
+    fi
+
+    # Parses WSH_COMMAND_POLICY (comma-separated) into BUMP_POLICY and DO_TAG,
+    local TARGET_VERSION=""
+    local POLICY
+    local -a POLICIES
 
     IFS=',' read -ra POLICIES <<< "${WSH_COMMAND_POLICY}"
     for POLICY in "${POLICIES[@]}"
@@ -1491,74 +1743,164 @@ execute_version_number()
             default)
                 ;;
             *)
-                wsh_exit 84 "Unsupported version_number policy '${POLICY}'"
+                wsh_exit 84 "Unsupported ${COMMAND_NAME} policy '${POLICY}'"
                 ;;
         esac
     done
 
-    # For 'set' policy, the version is the first positional argument
-    local TARGET_VERSION=""
     WSH_NAME_PATTERNS=()
     if [ "${BUMP_POLICY}" = "set" ]
     then
-        TARGET_VERSION="$1"
-        if [ -z "${TARGET_VERSION}" ]
-        then
-            wsh_exit 85 "The 'set' policy requires a version argument: version_number <VERSION>"
-        fi
-        if ! [[ "${TARGET_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-        then
-            wsh_exit 80 "Invalid version format '${TARGET_VERSION}' (expected x.y.z where x, y, z are non-negative integers)"
-        fi
+        TARGET_VERSION=$(wsh_normalize_version "$1")
         WSH_NAME_PATTERNS=("${@:2}")
     else
         WSH_NAME_PATTERNS=("${@:1}")
     fi
 
-    # strip trailing slashes
-    WSH_NAME_PATTERNS=("${WSH_NAME_PATTERNS[@]%/}")
+    execute_per_repo_command "${COMMAND_NAME}" "${BUMP_POLICY}" "${DO_TAG}" "${TARGET_VERSION}"
+}
 
-    if [ "${WSH_UNMANAGED}" = "YES" ]
-    then
-        if [ ${#WSH_NAME_PATTERNS[@]} -eq 0 ]
-        then
-            wsh_exit 90 "At least one directory is required with --unmanaged"
-        fi
-        for DIR in "${WSH_NAME_PATTERNS[@]}"
+changelog_rule()
+{
+    # $1 = char, $2 = string; echoes a string of $2 chars.
+    # shellcheck disable=SC2001
+    echo "$2" | sed "s/./$1/g"
+}
+
+changelog_format_log_block()
+{
+    # Writes one version block to $1.
+    #   $1 = output file
+    #   $2 = section label (e.g. "1.0.0 (2021-01-01)" or "Forthcoming")
+    #   $3 = log data produced by dir_git_changelog_log
+    local OUTPUT="$1"
+    local LABEL="$2"
+    local LOG="$3"
+
+    {
+        echo "${LABEL}"
+        changelog_rule "-" "${LABEL}"
+        echo ""
+
+        local AUTHORS=()
+        local HASH="" AUTHOR="" SUBJECT=""
+
+        while IFS= read -r HASH
         do
-            if [ ! -d "${DIR}" ]
-            then
-                wsh_exit 90 "Directory '${DIR}' does not exist"
-            fi
-            wsh_echo "Processing '${DIR}'"
-            version_number_process_dir "$(realpath "${DIR}")/" "${BUMP_POLICY}" "${DO_TAG}" "${TARGET_VERSION}"
-        done
-        return
+            # Skip blank separator lines between records.
+            [ -z "${HASH}" ] && continue
+            IFS= read -r AUTHOR || break
+            IFS= read -r SUBJECT || break
+
+            echo "* ${HASH} ${SUBJECT}"
+            AUTHORS+=("${AUTHOR}")
+        done <<< "${LOG}"
+
+        if [ ${#AUTHORS[@]} -gt 0 ]
+        then
+            local AUTHORS_STR
+            AUTHORS_STR=$(printf "%s\n" "${AUTHORS[@]}" | sort -u | paste -sd ', ')
+            echo ""
+            echo "Contributors: ${AUTHORS_STR}"
+        fi
+        echo ""
+    } >> "${OUTPUT}"
+}
+
+dir_changelog_per_repo()
+(
+    local REPO_DIR
+    REPO_DIR="$(realpath "$1")"
+    local FILENAME="$2"
+    local TARGET_VERSION="$3"
+    if [ "${WSH_UNMANAGED}" = "YES" ] \
+        && ! (cd "${REPO_DIR}" && git rev-parse --git-dir >/dev/null 2>&1)
+    then
+        wsh_exit 8 "Directory '${REPO_DIR}' is not a git repository (required with --unmanaged)."
     fi
 
-    check_workspace "version_number"
+    cd "${REPO_DIR}"
 
-    local MATCHED=NO
-    for SOURCE_TYPE in ${WSH_SOURCE_TYPES}
+    # Abort if the repository has no commits (e.g., freshly initialized).
+    if ! git rev-parse --verify HEAD > /dev/null 2>&1
+    then
+        wsh_echo "Skipping '${REPO_DIR}': no commits"
+        return 0
+    fi
+
+    # Materialize the tag list and pad it with empty sentinels at both ends.
+    local TAG_LIST
+    TAG_LIST=$(git tag -l --sort=creatordate "${WSH_FILTER}" 2>/dev/null)
+    local -a TAG_ARR=()
+    if [ -n "${TAG_LIST}" ]
+    then
+        readarray -t TAG_ARR <<< "${TAG_LIST}"
+    fi
+    TAG_ARR=("" "${TAG_ARR[@]}" "")
+
+    local HEADLINE="Changelog"
+    {
+        changelog_rule "^" "${HEADLINE}"
+        echo "${HEADLINE}"
+        changelog_rule "^" "${HEADLINE}"
+        echo ""
+    } > "${FILENAME}"
+
+    local N="${#TAG_ARR[@]}"
+    local i
+    for ((i = N - 1; i >= 1; i--))
     do
-        while read -r REPO_NAME REPO_URL REPO_VERSION
-        do
-            local REPO_DIR="${WSH_WORKSPACE_ROOT%/}/${REPO_NAME}"
-            if [ ! -d "${REPO_DIR}" ]
-            then
-                wsh_exit 90 "Repository directory '${REPO_DIR}' does not exist"
-            fi
-            REPO_DIR="$(realpath "${REPO_DIR}")/"
-            wsh_echo "Processing '${REPO_NAME}'"
-            version_number_process_dir "${REPO_DIR}" "${BUMP_POLICY}" "${DO_TAG}" "${TARGET_VERSION}"
-            MATCHED=YES
-        done < <(wsh_repo_tuples "${SOURCE_TYPE}" < <(${WSH_ENV_SUBST} < "${WSH_REPOLIST}"))
+        local OLDER="${TAG_ARR[$((i - 1))]}"
+        local CUR="${TAG_ARR[$i]}"
+        local LABEL LOG
+        LOG=$(dir_git_changelog_log "${OLDER}" "${CUR}")
+        if [ -z "${CUR}" ]
+        then
+            # Back sentinel: commits after the newest tag, up to HEAD.
+            LABEL="${TARGET_VERSION:-Forthcoming} ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+        else
+            LABEL="${CUR} ($(date -u -d "@$(git log -n 1 --format=%at "${CUR}")" '+%Y-%m-%d %H:%M UTC'))"
+        fi
+        # Tag blocks are always emitted (even when empty) so the resulting
+        # changelog mirrors the tag set; Forthcoming is suppressed when
+        # there are no post-tag commits.
+        if [ -n "${CUR}" ] || [ -n "${LOG}" ]
+        then
+            changelog_format_log_block "${FILENAME}" "${LABEL}" "${LOG}"
+        fi
     done
 
-    if [ ${#WSH_NAME_PATTERNS[@]} -gt 0 ] && [ "${MATCHED}" = "NO" ]
+    wsh_echo "Generated changelog at ${FILENAME}"
+)
+
+execute_changelog()
+{
+    WSH_NAME_PATTERNS=("$@")
+    execute_per_repo_command "changelog" "${WSH_OUTPUT:-CHANGELOG.rst}" "${WSH_TARGET_VERSION}"
+}
+
+dir_release_per_repo()
+{
+    local DIR="$1"
+    local BUMP_POLICY="$2"
+    local TARGET_VERSION="$4"
+    local -a VERSION_NUMBER_FILES
+    local VERSION_NUMBER_CURRENT
+
+    # With bump policies the new version is not known before the version files
+    # are read: peek at the current version to compute it upfront so that the
+    # changelog top section is titled with the actual new version.
+    if [ "${BUMP_POLICY}" != "set" ]
     then
-        wsh_exit 90 "No repository matched pattern(s): ${WSH_NAME_PATTERNS[*]}"
+        pushd "$(realpath "${DIR}")" > /dev/null
+        version_number_compute "${BUMP_POLICY}"
+        TARGET_VERSION=$(version_number_target "${BUMP_POLICY}" "${VERSION_NUMBER_CURRENT}")
+        popd > /dev/null
     fi
+
+    version_tag_validate "${WSH_VERSION_PREFIX}${TARGET_VERSION}"
+    dir_changelog_per_repo "${DIR}" "${WSH_OUTPUT:-CHANGELOG.rst}" "${TARGET_VERSION}"
+    dir_version_number_per_repo "${DIR}" "${BUMP_POLICY}" "YES" "${TARGET_VERSION}"
 }
 
 discover_lists()
@@ -1578,15 +1920,23 @@ snap_install()
     sudo snap install "$@"
 }
 
-wsh_download()
+wsh_download_bin()
 {
-    command -v "wget" > /dev/null || apt_install wget 1>&2
-    wget -O - "$@"
+    local URL="$1"
+    local BIN_PATH="${2:-"${HOME}/bin"}"
+    local NAME="$3"
+
+    mkdir -p "${BIN_PATH}"
+    pushd "${BIN_PATH}" > /dev/null
+    wget -O - "${URL}" > "${NAME}" || curl --fail --location "${URL}" > "${NAME}"
+    chmod +x "${NAME}"
+    popd > /dev/null
 }
 
 
 WSH_YAML_TOOL="auto"
 WSH_SOURCE_TYPES="git"
+WSH_GIT_FEATURES="${WSH_GIT_FEATURES:-}"
 WSH_COMMAND_POLICY=default
 WSH_JOBS=1
 WSH_INDENT=4
@@ -1601,11 +1951,15 @@ WSH_BACKUP_FILE=
 WSH_TAGS=()
 WSH_UNMANAGED=NO
 WSH_QUIET=NO
+WSH_WRAP=YES
 WSH_WORKSPACE_TYPE=repos
 WSH_ENV_SUBST="cat"
-WSH_PREFER_VERSION=""
+WSH_TARGET_VERSION=""
+WSH_VERSION_PREFIX=""
 WSH_SED=()
 WSH_VERSION_FILES=("CMakeLists.txt" "package.xml" "pyproject.toml" "vcpkg.json")
+WSH_OUTPUT=""
+WSH_FILTER="*"
 
 while [[ $# -gt 0 ]]
 do
@@ -1629,12 +1983,18 @@ do
 
         -k|--keep-going)     WSH_KEEP_GOING="-k";                        shift;;
         -T|--tag)            WSH_TAGS+=("$2");                           shift; shift;;
-        -P|--prefer-version) WSH_PREFER_VERSION="$2";                    shift; shift;;
+        # TODO backward compatibility
+        -P|--prefer-version) WSH_TARGET_VERSION="$2";                    shift; shift;;
         -u|--unsorted)       WSH_SORT_COMMAND="cat";                     shift;;
+        -w|--nowrap)         WSH_WRAP="NO";                              shift;;
         -U|--unmanaged)      WSH_UNMANAGED="YES";                        shift;;
         -q|--quiet)          WSH_QUIET="YES";                            shift;;
         -e|--env-subst)      WSH_ENV_SUBST="envsubst";                   shift;;
-        -s|--sed)            WSH_SED+=("$2");                           shift; shift;;
+        -s|--sed)            WSH_SED+=("$2");                            shift; shift;;
+        -o|--output)         WSH_OUTPUT="$2";                            shift; shift;;
+        -V|--target-version) WSH_TARGET_VERSION="$2";                    shift; shift;;
+        -x|--version-prefix) WSH_VERSION_PREFIX="$2";                   shift; shift;;
+        -f|--filter)         WSH_FILTER="$2";                            shift; shift;;
 
         -l|--list)
             test "${WSH_REPOLIST_SOURCE}" != "-L" || wsh_exit 7 "Arguments -l and -L are incompatible.";
@@ -1647,21 +2007,34 @@ do
             discover_lists "${WSH_WORKSPACE_ROOT:-"./"}";
             shift;;
 
-        clone|init)
+        clone|init|changelog)
             "execute_$1" "${@:2}"
+            exit;;
+
+        version_number|release)
+            execute_version_update "${@}"
             exit;;
 
         status|scrape)
             check_workspace "$1"
             if [ -z "$2" ]
             then
-                execute_command "$1" "${WSH_WORKSPACE_ROOT}"
-            else
-                execute_command "${@}"
+                set -- "$1" "${WSH_WORKSPACE_ROOT}"
             fi
+            for SOURCE_TYPE in ${WSH_SOURCE_TYPES}
+            do
+                wsh_echo ">>> $1: ${SOURCE_TYPE} sources ---"
+                case "$1" in
+                    status) "$1" "${SOURCE_TYPE}" "${@:2}";;
+                    scrape) "${SOURCE_TYPE}_scrape" "${@:2}";;
+                esac
+                wsh_echo "<<< $1: ${SOURCE_TYPE} sources ---"
+            done
             exit;;
 
         clean|update|unshallow|prune|push|feature_branches)
+            WSH_COMMAND="$1"
+            trap 'wsh_echo "Command ${WSH_COMMAND} failed." >&2' ERR
             if [ "${WSH_UNMANAGED}" == "NO" ]
             then
                 execute_selective_command "${@}"
@@ -1674,8 +2047,9 @@ do
                     then
                         wsh_echo "Processing '${DIR}'"
                         case $1 in
-                            clean|update|push)   "dir_git_$1" "${DIR}" "-" "-"   ;;
-                            *)              "dir_git" "$1" "${DIR}" "-" "-" ;;
+                            update) git_features;   "dir_git_$1" "${DIR}" "-" "-"   ;;
+                            clean|push)             "dir_git_$1" "${DIR}" "-" "-"   ;;
+                            *)                      "dir_git" "$1" "${DIR}" "-" "-" ;;
                         esac
                     else
                         wsh_exit 8 "Unmanaged handling is supported for git repositories only."
@@ -1701,10 +2075,6 @@ do
                 backup
                 "${WSH_WORKSPACE_TYPE}_${WSH_YAML_TOOL}_$1" "${PKG_ID}" < "${WSH_BACKUP_FILE}" > "${WSH_REPOLIST}"
             done
-            exit;;
-
-        version_number)
-            execute_version_number "${@:2}"
             exit;;
 
         set_version_by_url|set_version_by_name|set_version_to_hash|set_version_to_branch|pin)
@@ -1756,12 +2126,11 @@ do
                     yq)
                         case "${WSH_COMMAND_POLICY}" in
                             snap)
-                                command -v "snap" > /dev/null || apt_install snap
+                                command -v "snap" > /dev/null || apt_install snapd
                                 snap_install yq
                                 ;;
                             download)
-                                wsh_download "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_$(dpkg --print-architecture)" > "${BIN_PATH}/yq"
-                                chmod +x "${BIN_PATH}/yq"
+                                wsh_download_bin "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_$(dpkg --print-architecture)" "${BIN_PATH}" yq
                                 ;;
                             *)
                                 wsh_exit 4 "Unsupported installation policy.";;
@@ -1778,19 +2147,11 @@ do
             exit;;
 
         upgrade)
-            BIN_PATH=${2:-"${HOME}/bin"}
-            mkdir -p "${BIN_PATH}"
-
-            wsh_download "https://github.com/asherikov/wshandler/releases/latest/download/wshandler" > "${BIN_PATH}/wshandler"
-            chmod +x "${BIN_PATH}/wshandler"
+            wsh_download_bin "https://github.com/asherikov/wshandler/releases/latest/download/wshandler" "$2" wshandler
             exit;;
 
         upgrade_appimage)
-            BIN_PATH=${2:-"${HOME}/bin"}
-            mkdir -p "${BIN_PATH}"
-
-            wsh_download "https://github.com/asherikov/wshandler/releases/latest/download/wshandler-yq-$(uname -m).AppImage" > "${BIN_PATH}/wshandler"
-            chmod +x "${BIN_PATH}/wshandler"
+            wsh_download_bin "https://github.com/asherikov/wshandler/releases/latest/download/wshandler-yq-$(uname -m).AppImage" "$2" wshandler
             exit;;
 
         *)
