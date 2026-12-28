@@ -16,7 +16,6 @@ on:
                 type: string
 
 env:
-    WORKSPACE_SRC: ${{ github.workspace }}
     BUILD_PROFILE: doxygen
 
 jobs:
