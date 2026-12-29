@@ -140,7 +140,7 @@ jobs:
                 - /cache:/cache
         runs-on: ubuntu-latest
         env:
-            BUILD_PROFILE: coverage,reldebug
+            BUILD_PROFILE: deprecate,coverage,reldebug
         steps:
             - if: ${{ github.server_url == 'https://github.com' }}
               run: echo "CCACHE_DISABLE=1" | sudo tee -a "${GITHUB_ENV}" > /dev/null
