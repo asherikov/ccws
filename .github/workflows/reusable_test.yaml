@@ -38,9 +38,6 @@ defaults:
     run:
         working-directory: /ccws
 
-env:
-    WORKSPACE_SRC: ${GITHUB_WORKSPACE}/src
-
 jobs:
     prepare:
         runs-on: ubuntu-latest
